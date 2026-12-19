@@ -5,6 +5,7 @@
 .cache
 dist
 docs
+coverage
 # NodeClient dependencies
 node_modules
 

@@ -309,37 +309,37 @@ Fix real bugs, security holes, type errors, and lint issues before adding big fe
 Build safety nets before rewriting data structures and adding a VM.
 
 ### Test Runner Setup
-- [ ] Install `vitest` (and `@vue/test-utils` with `happy-dom` for component tests) using existing `@nuxt/test-utils` setup.
-- [ ] Add `vitest.config.ts` supporting standalone tests for `app/lib/core/` with zero browser boot overhead.
-- [ ] Add `test`, `test:watch`, and `test:coverage` scripts to `package.json`.
-- [ ] Create `tests/` folder mirroring `yasl/`, `engine/`, `editor/`, and `ui/`.
+- [x] Install `vitest` (and `@vue/test-utils` with `happy-dom` for component tests) using existing `@nuxt/test-utils` setup.
+- [x] Add `vitest.config.ts` supporting standalone tests for `app/lib/core/` with zero browser boot overhead.
+- [x] Add `test`, `test:watch`, and `test:coverage` scripts to `package.json`.
+- [x] Create `tests/` folder mirroring `yasl/`, `engine/`, `editor/`, and `ui/`.
 
 ### YASL Tests
-- [ ] Unit tests for `LineMap`: line 0, multi-line, CRLF, end of file, out-of-range offsets.
-- [ ] Unit tests for `YLexer`: keywords, identifiers, numbers, underscores, floats, strings, escapes, comments, errors, empty input, trailing quote, trailing backslash, CRLF.
-- [ ] Unit tests for `YParser`: precedence, associativity, unary, arrays, indexing, calls, declarations, compound assignments, error recovery, control flow once added.
-- [ ] Unit tests for `YArrayObj` and `YArrayNativeMethods`: `0`, `false`, `""`, bounds checks, float index rejection, `swap`, `length`, unknown method errors.
-- [ ] Unit tests for `YEnvironment`: define, duplicate define, mutate, nested parent lookup, shadowing.
-- [ ] Unit tests for `TracerVisitor`: arithmetic, shifts, logical ops, variable-to-variable assignment, array swaps, stdout capture, trace snapshot immutability, error handling.
+- [x] Unit tests for `LineMap`: line 0, multi-line, CRLF, end of file, out-of-range offsets.
+- [x] Unit tests for `YLexer`: keywords, identifiers, numbers, underscores, floats, strings, escapes, comments, errors, empty input, trailing quote, trailing backslash, CRLF.
+- [x] Unit tests for `YParser`: precedence, associativity, unary, arrays, indexing, calls, declarations, compound assignments, error recovery, control flow once added.
+- [x] Unit tests for `YArrayObj` and `YArrayNativeMethods`: `0`, `false`, `""`, bounds checks, float index rejection, `swap`, `length`, unknown method errors.
+- [x] Unit tests for `YEnvironment`: define, duplicate define, mutate, nested parent lookup, shadowing.
+- [x] Unit tests for `TracerVisitor`: arithmetic, shifts, logical ops, variable-to-variable assignment, array swaps, stdout capture, trace snapshot immutability, error handling.
 
 ### ECS Tests
-- [ ] Unit tests for `SparseSet`: add, overwrite, remove last, remove middle, contains, dynamic growth, negative IDs.
-- [ ] Unit tests for `World`: create, double delete, swap-and-pop integrity, components, resources, duplicate systems, `clearAll`, `clearAllEntities`.
-- [ ] Unit tests for `Vector2D`, `AABB`, `Color`, `Easings`, `Lerp`, `MathUtils`.
-- [ ] Unit tests for `ESMoveTo`, `ESStackLayout`, `TransitionSystem`, `KinematicsSystem`, and `Engine` `dt` clamping and `detachScene`.
-- [ ] Unit tests for `Visualizer`: spawning arrays, overwriting variables without leaks, swapping, resetting scene.
+- [x] Unit tests for `SparseSet`: add, overwrite, remove last, remove middle, contains, dynamic growth, negative IDs.
+- [x] Unit tests for `World`: create, double delete, swap-and-pop integrity, components, resources, duplicate systems, `clearAll`, `clearAllEntities`.
+- [x] Unit tests for `Vector2D`, `AABB`, `Color`, `Easings`, `Lerp`, `MathUtils`.
+- [x] Unit tests for `ESMoveTo`, `ESStackLayout`, `TransitionSystem`, `KinematicsSystem`, and `Engine` `dt` clamping and `detachScene`.
+- [x] Unit tests for `Visualizer`: spawning arrays, overwriting variables without leaks, swapping, resetting scene.
 
 ### Editor Tests
-- [ ] Unit tests for `DocumentModel` and `EditorLineTable`: insert, delete, line lookup, offset clamping, empty doc, trailing newline.
-- [ ] Unit tests for `OperationDispatcher`, `EOpInsertText`, `EOpDeleteText`, `EOpIndent`, `EOpOutdent`: lossless undo and redo across multi-line mixed-indent text.
-- [ ] Unit tests for `KeybindingService` and `Keymap`: printable keys, `Ctrl`, `Shift`, `Meta`, `AltGr`, ignored keys.
-- [ ] Unit tests for `EditorPresenter`: typing, selection delete undo, indent, outdent, word move, word delete, `setCode`, clamping, copy, cut, paste, select all.
+- [x] Unit tests for `DocumentModel` and `EditorLineTable`: insert, delete, line lookup, offset clamping, empty doc, trailing newline.
+- [x] Unit tests for `OperationDispatcher`, `EOpInsertText`, `EOpDeleteText`, `EOpIndent`, `EOpOutdent`: lossless undo and redo across multi-line mixed-indent text.
+- [x] Unit tests for `KeybindingService` and `Keymap`: printable keys, `Ctrl`, `Shift`, `Meta`, `AltGr`, ignored keys.
+- [x] Unit tests for `EditorPresenter`: typing, selection delete undo, indent, outdent, word move, word delete, `setCode`, clamping, copy, cut, paste, select all.
 
 ### Integration and UI Tests
-- [ ] End-to-end headless test: YASL source string -> lexer -> parser -> runtime -> traces -> `Visualizer` state updates.
-- [ ] Security test: HTML tags printed via `print()` render as plain text in `EditorConsole.vue`.
-- [ ] Security test: `<script>` and `x < y` inside editor stay escaped text nodes in `EditorView`.
-- [ ] Component test for `SplitPane`, `ThemeManager`, and playback controls.
+- [x] End-to-end headless test: YASL source string -> lexer -> parser -> runtime -> traces -> `Visualizer` state updates.
+- [x] Security test: HTML tags printed via `print()` render as plain text in `EditorConsole.vue`.
+- [x] Security test: `<script>` and `x < y` inside editor stay escaped text nodes in `EditorView`.
+- [x] Component test for `SplitPane`, `ThemeManager`, and playback controls.
 
 ---
 
