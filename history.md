@@ -6,6 +6,19 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-20 — Phase 1 Borderless Layout and Components
+- Added local inline SVG icons in `app/components/base/BaseIcon.vue` so every UI icon renders offline with zero CDN fetch. Added minimal `public/favicon.svg` and wired `favicon.svg` and `favicon.ico` under `baseURL` in `nuxt.config.ts`.
+- Replaced `PixelButton.vue`, `PixelSplitPane.vue`, and `PixelLoader.vue` with flat minimal components: `app/components/ui/FlatButton.vue`, `app/components/ui/SplitPane.vue` (fixed resize math, `flex-basis`, `onUnmounted` cleanup, mouse and touch support, keyboard `role="separator"` controls, vertical stacking on narrow screens, and vertical split support), and `app/components/ui/LoadingState.vue`.
+- Removed unused `PixelDivider.vue`, `PixelPanel.vue`, `BaseCard.vue`, and `app/layouts/divider.vue`.
+- Updated `app/components/layout/AppHeader.vue` to a slim flat header (`Algo`, theme toggle, slots for controls and settings) and removed the broken favicon CSS path.
+- Updated `app/components/feature/editor/EditorToolbar.vue` with flat Run control and playback, speed, and settings slots.
+- Updated `app/components/feature/editor/EditorConsole.vue` to plain `Output` heading, empty hint (`Run code to see output.`), Clear button, and structured `{ text, level, time }` logs rendered safely without `v-html`.
+- Updated `app/components/feature/editor/EditorPanel.vue` with resizable vertical split for editor and output, `:focus-within` accent ring, static `EditorView` import, early return on empty code and parse errors, and plain error logging.
+- Updated `app/components/feature/visualizer/VisualizerPanel.vue` to remove inset shadow and empty toolbar placeholder, fix `onBeforeUnmount` cleanup, resize smoothly without engine stop and start churn, and emit `initialized`.
+- Updated `app/pages/index.vue` to wire `SplitPane`, `LoadingState`, `@initialized`, and `ReturnType<typeof setInterval>`.
+- Kept the original ECS canvas UI, grid, camera, and FPS overlays unchanged in `app/lib/core/engine/` per user request, and left Phase 1 subsection 3 unchecked in `plan.md`.
+- Checked off Phase 1 subsection 2 in `plan.md`. Verified zero ESLint errors on all changed UI files and zero new TypeScript errors (only pre-existing `YNativeFunction.ts:6` remains).
+
 ## 2026-12-20 — Phase 1 Design Tokens and Theme Reset
 - Replaced `app/assets/css/theme.css` with minimal light and dark black-and-white tokens, one `--accent` variable, two font variables (`--font-sans` set to `Noto Sans` and `--font-mono` set to `JetBrains Mono`), and short transitions turned off under `prefers-reduced-motion: reduce`. Removed pixel border width, drop shadow, and `--debug-color` variables.
 - Set explicit stylesheet load order in `nuxt.config.ts` (`theme.css`, `default.css`, `code.css`), removed `fs.readdirSync`, and deleted empty `app/assets/css/main.css`.

@@ -1,11 +1,26 @@
 <script lang="ts" setup>
+import { nextTick, ref, watch } from 'vue';
+import FlatButton from '../../ui/FlatButton.vue';
+
+export interface ConsoleLogEntry {
+    text: string;
+    level: 'info' | 'error';
+    time: string;
+}
+
 const props = defineProps({
-    logs: { type: Array as PropType<string[]>, default: () => [] }
+    logs: {
+        type: Array as PropType<ConsoleLogEntry[]>,
+        default: () => [],
+    },
 });
+
+const emit = defineEmits<{
+    (event: 'clear'): void;
+}>();
 
 const consoleRef = ref<HTMLDivElement | null>(null);
 
-// Auto-scroll on new logs
 watch(() => props.logs.length, () => {
     nextTick(() => {
         if (consoleRef.value) {
@@ -18,13 +33,29 @@ watch(() => props.logs.length, () => {
 <template>
     <div class="editor-console">
         <div class="console-header">
-            <span class="console-title">TERMINAL</span>
+            <span class="console-title">Output</span>
+            <FlatButton
+                v-if="logs.length > 0"
+                variant="ghost"
+                icon="trash"
+                aria-label="Clear output"
+                @click="emit('clear')"
+            >
+                Clear
+            </FlatButton>
         </div>
-        <div class="console-output" ref="consoleRef">
+        <div ref="consoleRef" class="console-output" role="log" aria-live="polite">
             <div v-if="logs.length === 0" class="console-empty">
-                > Ready.
+                Run code to see output.
             </div>
-            <div v-for="(log, idx) in logs" :key="idx" class="console-line" v-html="log" />
+            <div
+                v-for="(log, idx) in logs"
+                :key="idx"
+                :class="['console-line', `console-line-${log.level}`]"
+            >
+                <span class="console-time">{{ log.time }}</span>
+                <span class="console-text">{{ log.text }}</span>
+            </div>
         </div>
     </div>
 </template>
@@ -34,45 +65,59 @@ watch(() => props.logs.length, () => {
     display: flex;
     flex-direction: column;
     height: 100%;
-    background-color: var(--color-surface-container-lowest);
-    border-top: var(--border-width-md) solid var(--color-border);
-    font-family: "JetBrains Mono", monospace, 'Courier New', Courier;
+    background-color: var(--color-background);
+    font-family: var(--font-mono);
 }
 
 .console-header {
-    background-color: var(--color-border);
-    padding: 4px var(--padding-sm);
+    background-color: var(--color-surface);
+    padding: 4px var(--spacing-md);
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-height: 36px;
 }
 
 .console-title {
-    color: var(--color-background);
+    font-family: var(--font-sans);
+    color: var(--color-on-surface-variant);
     font-size: 12px;
-    font-weight: bold;
-    letter-spacing: 0.1em;
+    font-weight: 600;
 }
 
 .console-output {
     flex: 1;
     overflow-y: auto;
-    padding: var(--padding-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
     font-size: 13px;
     color: var(--color-on-surface);
 }
 
 .console-line {
+    display: flex;
+    gap: var(--spacing-sm);
     margin-bottom: 2px;
-    word-break: break-all;
+    word-break: break-word;
+}
+
+.console-line-error {
+    color: var(--color-error);
+}
+
+.console-time {
+    color: var(--color-on-surface-variant);
+    flex-shrink: 0;
+    font-size: 12px;
+}
+
+.console-text {
+    white-space: pre-wrap;
 }
 
 .console-empty {
+    font-family: var(--font-sans);
     color: var(--color-on-surface-variant);
-    font-style: italic;
-}
-
-/* Scoped style for the inner injected HTML from original EditorContainer logic */
-:deep(.yasl-std-output) {
-    display: block;
+    font-size: 13px;
 }
 </style>

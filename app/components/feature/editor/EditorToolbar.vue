@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import PixelButton from '../../ui/PixelButton.vue';
+import FlatButton from '../../ui/FlatButton.vue';
 
 const emit = defineEmits(['run']);
 
@@ -11,12 +11,15 @@ function handleRun() {
 <template>
     <div class="editor-toolbar">
         <div class="toolbar-group">
-            <PixelButton variant="primary" icon="mdi:play" @click="handleRun">
-                Run Code
-            </PixelButton>
+            <FlatButton variant="primary" icon="play" @click="handleRun">
+                Run
+            </FlatButton>
+            <slot name="playback" />
         </div>
 
         <div class="toolbar-group">
+            <slot name="speed" />
+            <slot name="settings" />
             <slot name="extra" />
         </div>
     </div>
@@ -27,14 +30,15 @@ function handleRun() {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--padding-sm);
-    background-color: var(--color-surface-container-highest);
-    border-bottom: var(--border-pixel);
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background-color: var(--color-surface);
+    flex-shrink: 0;
 }
 
 .toolbar-group {
     display: flex;
     align-items: center;
-    gap: var(--spacing-sm);
+    gap: var(--spacing-xs);
 }
 </style>

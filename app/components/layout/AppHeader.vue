@@ -1,6 +1,6 @@
 <script lang="ts" setup>
-import PixelButton from '../ui/PixelButton.vue';
-import { ThemeMode } from "../../lib/core/engine/theme";
+import FlatButton from '../ui/FlatButton.vue';
+import { ThemeMode } from '../../lib/core/engine/theme';
 
 const themeManager = useThemeManager();
 
@@ -16,29 +16,30 @@ function toggleTheme() {
 <template>
     <header class="app-header">
         <div class="header-brand">
-            <div class="pixel-logo"/>
-            <h1 class="header-title">ALGO <span class="header-subtitle">YASL Studio</span></h1>
+            <h1 class="header-title">Algo</h1>
         </div>
 
         <div class="header-controls">
-            <PixelButton
-variant="ghost" :icon="themeManager.themeType.value === 'light' ? 'ic:round-dark-mode' : 'iconamoon:mode-light'"
-                aria-label="Toggle Theme"
-                @click="toggleTheme()" />
             <slot name="controls" />
+            <slot name="settings" />
+            <FlatButton
+                variant="ghost"
+                :icon="themeManager.themeType.value === 'light' ? 'moon' : 'sun'"
+                :aria-label="themeManager.themeType.value === 'light' ? 'Switch to dark theme' : 'Switch to light theme'"
+                @click="toggleTheme"
+            />
         </div>
     </header>
 </template>
 
 <style scoped>
 .app-header {
-    height: 48px;
-    background-color: var(--color-surface-container-high);
-    border-bottom: var(--border-width-md) solid var(--color-border);
+    height: 44px;
+    background-color: var(--color-surface);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 var(--padding-md);
+    padding: 0 var(--spacing-md);
     flex-shrink: 0;
     z-index: 100;
 }
@@ -49,35 +50,17 @@ variant="ghost" :icon="themeManager.themeType.value === 'light' ? 'ic:round-dark
     gap: var(--spacing-sm);
 }
 
-.pixel-logo {
-    width: 20px;
-    height: 20px;
-    background-color: var(--color-primary);
-    box-shadow: 4px 4px 0 0 var(--color-secondary);
-    background-image: url("./favicon.ico");
-    background-position: center;
-    margin-right: var(--spacing-sm);
-}
-
 .header-title {
-    font-family: var(--font-family);
-    font-size: 18px;
-    font-weight: 900;
-    letter-spacing: 0.1em;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
     color: var(--color-on-surface);
     margin: 0;
-    text-transform: uppercase;
-}
-
-.header-subtitle {
-    color: var(--color-primary);
-    font-weight: normal;
-    font-size: 0.8em;
 }
 
 .header-controls {
     display: flex;
     align-items: center;
-    gap: var(--spacing-sm);
+    gap: var(--spacing-xs);
 }
 </style>

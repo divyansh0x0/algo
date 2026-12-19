@@ -1,18 +1,18 @@
 <script lang="ts" setup>
 import { ref, onMounted, onUnmounted } from 'vue';
-import { Visualizer, type World } from "../lib/core/engine";
-import { TracerType, type YTracer, type YTracerArraySwap, type YTracerDeclareVariable } from "../lib/core/yasl/tracer/YTracers";
-import PixelSplitPane from '../components/ui/PixelSplitPane.vue';
-import PixelLoader from '../components/ui/PixelLoader.vue';
+import { Visualizer, type World } from '../lib/core/engine';
+import { TracerType, type YTracer, type YTracerArraySwap, type YTracerDeclareVariable } from '../lib/core/yasl/tracer/YTracers';
+import SplitPane from '../components/ui/SplitPane.vue';
+import LoadingState from '../components/ui/LoadingState.vue';
 import VisualizerPanel from '../components/feature/visualizer/VisualizerPanel.vue';
 import EditorPanel from '../components/feature/editor/EditorPanel.vue';
 
 const isIDELoaded = ref(false);
 const visualizer = new Visualizer();
-const code = `let x = [1,2,3]
-x.swap(0,1)
-x.swap(1,2)
-x.swap(0,1)`;
+const code = `let x = [1, 2, 3]
+x.swap(0, 1)
+x.swap(1, 2)
+x.swap(0, 1)`;
 
 onMounted(() => {
     isIDELoaded.value = true;
@@ -30,10 +30,8 @@ function traceReceiver(trace: YTracer) {
             const valueWrapper = declarationTrace.assigned_value;
             const value = valueWrapper?.value;
             if (value !== undefined && value !== null) {
-                switch (typeof value) {
-                    case "object":
-                        visualizer.addArray(name, value.getArray());
-                        break;
+                if (typeof value === 'object') {
+                    visualizer.addArray(name, value.getArray());
                 }
             }
             break;
@@ -47,15 +45,16 @@ function traceReceiver(trace: YTracer) {
     }
 }
 
-let interval: NodeJS.Timeout;
+let interval: ReturnType<typeof setInterval> | undefined;
 let i = 0;
 
 function onRun(traces: YTracer[]) {
     visualizer.resetScene();
-    if (traces.length === 0) return;
-    traceReceiver(traces[0]!); // Play first trace instantly
-    i = 1;
     clearInterval(interval);
+    if (traces.length === 0) return;
+
+    traceReceiver(traces[0]!);
+    i = 1;
 
     interval = setInterval(() => {
         if (i >= traces.length) {
@@ -74,17 +73,17 @@ onUnmounted(() => {
 
 <template>
     <div class="page-container">
-        <PixelSplitPane style="height: 100%; width: 100%;">
+        <SplitPane style="height: 100%; width: 100%;">
             <template #left>
-                <VisualizerPanel :on-initialized="onInitialized" />
+                <VisualizerPanel @initialized="onInitialized" />
             </template>
 
             <template #right>
-                <PixelLoader :loading="!isIDELoaded" hint="INITIALIZING STUDIO...">
+                <LoadingState :loading="!isIDELoaded" hint="Loading...">
                     <EditorPanel :code="code" :on-run-complete="onRun" />
-                </PixelLoader>
+                </LoadingState>
             </template>
-        </PixelSplitPane>
+        </SplitPane>
     </div>
 </template>
 

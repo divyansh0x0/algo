@@ -204,17 +204,17 @@ Visual simplicity comes before everything else. Plain black and white surfaces, 
 - [x] Remove pixel color palette from `app/lib/core/engine/theme/ThemeStyle.ts` and switch to black, white, soft neutral gray, and one accent color.
 
 ### Borderless Layout and Components
-- [ ] Replace `AppHeader.vue` pixel bar with a slim flat header: short plain title (`Algo`), theme toggle, and slot for settings and run controls; fix broken `url("./favicon.ico")`.
-- [ ] Replace `PixelButton.vue`, `PixelSplitPane.vue`, and `PixelLoader.vue` with plain minimal components (for example `FlatButton`, `SplitPane`, `LoadingState`) using flat spacing and soft background contrast instead of borders and box shadows.
-- [ ] Fix `SplitPane` math (`rect.left + rect.width`, proper `flex-basis`), clean up `window` listeners in `onUnmounted`, add touch handling, add keyboard resize (`role="separator"`, `aria-orientation`, `aria-valuenow`, arrow keys), and stack panels vertically on narrow screens.
-- [ ] Remove unused `PixelDivider.vue`, `PixelPanel.vue`, `BaseCard.vue`, and `app/layouts/divider.vue` after checking references.
-- [ ] Update `EditorToolbar.vue` to plain flat controls: Run, Pause, Step Back, Step Forward, Reset, Speed, and Settings slots.
-- [ ] Update `EditorConsole.vue` to plain `"Output"` heading, clean empty hint (`Run code to see output.`), plain text lines with error tone using accent and muted danger color, and a Clear button.
-- [ ] Replace `v-html` in `EditorConsole.vue` with structured log entries `{ text, level, time }` rendered with plain interpolation `{{ log.text }}`.
-- [ ] Fix `EditorPanel.vue` layout: clean flat divider space between editor and output, resizable output height, proper focus outline on the editor frame, no dynamic import of an already-imported class.
-- [ ] Fix `VisualizerPanel.vue`: remove inset shadow, remove empty toolbar placeholder until playback controls land, fix `onBeforeUnmount` cleanup order, keep engine running smoothly on resize without stop and start churn, and emit `initialized` instead of `call(window, ...)`.
-- [ ] Verify icons render offline in static build without runtime CDN stalls (bundle used icons locally).
-- [ ] Add crisp favicon using Nuxt `baseURL` so it loads under `/algo/`.
+- [x] Replace `AppHeader.vue` pixel bar with a slim flat header: short plain title (`Algo`), theme toggle, and slot for settings and run controls; fix broken `url("./favicon.ico")`.
+- [x] Replace `PixelButton.vue`, `PixelSplitPane.vue`, and `PixelLoader.vue` with plain minimal components (for example `FlatButton`, `SplitPane`, `LoadingState`) using flat spacing and soft background contrast instead of borders and box shadows.
+- [x] Fix `SplitPane` math (`rect.left + rect.width`, proper `flex-basis`), clean up `window` listeners in `onUnmounted`, add touch handling, add keyboard resize (`role="separator"`, `aria-orientation`, `aria-valuenow`, arrow keys), and stack panels vertically on narrow screens.
+- [x] Remove unused `PixelDivider.vue`, `PixelPanel.vue`, `BaseCard.vue`, and `app/layouts/divider.vue` after checking references.
+- [x] Update `EditorToolbar.vue` to plain flat controls: Run, Pause, Step Back, Step Forward, Reset, Speed, and Settings slots.
+- [x] Update `EditorConsole.vue` to plain `"Output"` heading, clean empty hint (`Run code to see output.`), plain text lines with error tone using accent and muted danger color, and a Clear button.
+- [x] Replace `v-html` in `EditorConsole.vue` with structured log entries `{ text, level, time }` rendered with plain interpolation `{{ log.text }}`.
+- [x] Fix `EditorPanel.vue` layout: clean flat divider space between editor and output, resizable output height, proper focus outline on the editor frame, no dynamic import of an already-imported class.
+- [x] Fix `VisualizerPanel.vue`: remove inset shadow, remove empty toolbar placeholder until playback controls land, fix `onBeforeUnmount` cleanup order, keep engine running smoothly on resize without stop and start churn, and emit `initialized` instead of `call(window, ...)`.
+- [x] Verify icons render offline in static build without runtime CDN stalls (bundle used icons locally).
+- [x] Add crisp favicon using Nuxt `baseURL` so it loads under `/algo/`.
 
 ### Minimal Canvas Visuals
 - [ ] Remove `Camera` coordinate text, `FPS` overlay, and background grid lines from `ESRender.ts` (keep debug HUD off by default behind an optional setting).
