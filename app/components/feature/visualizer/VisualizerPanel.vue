@@ -2,6 +2,13 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Engine, World } from '../../../lib/core/engine';
 
+defineProps({
+    empty: {
+        type: Boolean,
+        default: true,
+    },
+});
+
 const emit = defineEmits<{
     (event: 'initialized', world: World, ctx: CanvasRenderingContext2D): void;
 }>();
@@ -51,6 +58,9 @@ onBeforeUnmount(() => {
 <template>
     <div ref="container" class="visualizer-panel">
         <canvas ref="canvas" class="visualizer-canvas" v-bind="$attrs" />
+        <p v-if="empty" class="visualizer-empty">
+            Run code to see visuals here.
+        </p>
     </div>
 </template>
 
@@ -66,5 +76,18 @@ onBeforeUnmount(() => {
     display: block;
     width: 100%;
     height: 100%;
+}
+
+.visualizer-empty {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--color-on-surface-variant);
 }
 </style>

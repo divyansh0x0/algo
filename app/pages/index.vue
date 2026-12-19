@@ -8,6 +8,7 @@ import VisualizerPanel from '../components/feature/visualizer/VisualizerPanel.vu
 import EditorPanel from '../components/feature/editor/EditorPanel.vue';
 
 const isIDELoaded = ref(false);
+const hasVisuals = ref(false);
 const visualizer = new Visualizer();
 const code = `let x = [1, 2, 3]
 x.swap(0, 1)
@@ -32,6 +33,7 @@ function traceReceiver(trace: YTracer) {
             if (value !== undefined && value !== null) {
                 if (typeof value === 'object') {
                     visualizer.addArray(name, value.getArray());
+                    hasVisuals.value = true;
                 }
             }
             break;
@@ -50,6 +52,7 @@ let i = 0;
 
 function onRun(traces: YTracer[]) {
     visualizer.resetScene();
+    hasVisuals.value = false;
     clearInterval(interval);
     if (traces.length === 0) return;
 
@@ -75,7 +78,7 @@ onUnmounted(() => {
     <div class="page-container">
         <SplitPane style="height: 100%; width: 100%;">
             <template #left>
-                <VisualizerPanel @initialized="onInitialized" />
+                <VisualizerPanel :empty="!hasVisuals" @initialized="onInitialized" />
             </template>
 
             <template #right>

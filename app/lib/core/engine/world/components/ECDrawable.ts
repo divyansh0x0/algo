@@ -3,6 +3,7 @@ import type { EntityComponent } from "./EntityComponent";
 export enum ECDrawableStyle {
     Fill,
     Stroke,
+    FillAndStroke,
 }
 
 export class ECCircle implements EntityComponent {

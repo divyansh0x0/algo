@@ -6,6 +6,15 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-20 — Phase 1 Minimal Canvas Visuals (Thin Borders, Grid Kept)
+- Updated `app/lib/core/engine/world/components/ECDrawable.ts` to add `ECDrawableStyle.FillAndStroke`.
+- Updated `app/lib/core/engine/world/components/ECColor.ts` to accept an optional `themeKey` so canvas colors stay synced with `ThemeManager`.
+- Updated `app/lib/core/engine/world/components/ECText.ts` to default `fontFamily` to `"JetBrains Mono", monospace` (`DEFAULT_CANVAS_FONT_FAMILY`).
+- Updated `app/lib/core/engine/world/systems/ESRender.ts` to add `FillAndStroke`, DPR scaling, thin `1px` strokes, and optional `showGrid` and `showDebugHud` flags (both kept `true` by default per user request so the grid, camera, and FPS overlays stay visible).
+- Updated `app/lib/core/engine/visualizer.ts` (`VArray`): kept `100x100` boxes with `CELL_SPACING = 10`, matched `ECAxisAlignedBoundingBox` using `fromRectangle`, removed hardcoded `#00f`, pulled colors from `ThemeManager`, added muted index labels underneath each slot, fixed `children` cleanup, and highlighted active swapped items using only a thin `1px` accent border and accent value text (no underlines, shadows, thick borders, status text clutter, and vertical lift).
+- Added a plain empty-canvas HTML hint in `app/components/feature/visualizer/VisualizerPanel.vue` wired to `hasVisuals` in `app/pages/index.vue`.
+- Updated and checked off Phase 1 subsection 3 in `plan.md`. Verified zero new ESLint errors (pre-existing unused `VValue` in `visualizer.ts` remains) and zero new TypeScript errors (only pre-existing `YNativeFunction.ts:6` remains).
+
 ## 2026-12-20 — Phase 1 Borderless Layout and Components
 - Added local inline SVG icons in `app/components/base/BaseIcon.vue` so every UI icon renders offline with zero CDN fetch. Added minimal `public/favicon.svg` and wired `favicon.svg` and `favicon.ico` under `baseURL` in `nuxt.config.ts`.
 - Replaced `PixelButton.vue`, `PixelSplitPane.vue`, and `PixelLoader.vue` with flat minimal components: `app/components/ui/FlatButton.vue`, `app/components/ui/SplitPane.vue` (fixed resize math, `flex-basis`, `onUnmounted` cleanup, mouse and touch support, keyboard `role="separator"` controls, vertical stacking on narrow screens, and vertical split support), and `app/components/ui/LoadingState.vue`.

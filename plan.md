@@ -217,14 +217,14 @@ Visual simplicity comes before everything else. Plain black and white surfaces, 
 - [x] Add crisp favicon using Nuxt `baseURL` so it loads under `/algo/`.
 
 ### Minimal Canvas Visuals
-- [ ] Remove `Camera` coordinate text, `FPS` overlay, and background grid lines from `ESRender.ts` (keep debug HUD off by default behind an optional setting).
-- [ ] Redesign array elements in `visualizer.ts` to use the minimum needed for clear distinction by eye: flat background fill, thin contrast stroke only when needed, clear value text in the matching studio font, small index label underneath, and accent highlight only on active, compared, and swapped elements.
-- [ ] Add `FillAndStroke` draw support in `ESRender.ts` and scale stroke width and text cleanly for `devicePixelRatio`.
-- [ ] Use colorblind-safe distinction: pair accent highlight with subtle shape, position lift during swap, underline, and crisp label change instead of relying on red vs green alone.
-- [ ] Match `ECText` default font family to the chosen studio monospace font.
-- [ ] Remove hardcoded `#00f` border from `VArray` and pull every color from `ThemeManager`.
-- [ ] Fix `ECRectangle` and `ECAxisAlignedBoundingBox` size mismatch so layout spacing matches drawn boxes.
-- [ ] Add a clean empty-canvas hint in HTML (not canvas) when no data structure is active yet.
+- [x] Keep background grid lines, `Camera` coordinate text, and `FPS` overlay enabled by default behind optional `showGrid` and `showDebugHud` flags in `ESRender.ts` (per user preference).
+- [x] Redesign array elements in `visualizer.ts` to use the minimum needed for clear distinction by eye: flat background fill, thin `1px` contrast stroke, clear value text in the matching studio font, small index label underneath, and thin accent highlight only on active and swapped elements.
+- [x] Add `FillAndStroke` draw support in `ESRender.ts` and scale stroke width and text cleanly for `devicePixelRatio`.
+- [x] Keep highlight distinction minimal without underlines, shadows, thick borders, and extra lift clutter (thin `1px` accent border and accent value text only, per user preference).
+- [x] Match `ECText` default font family to the chosen studio monospace font.
+- [x] Remove hardcoded `#00f` border from `VArray` and pull every color from `ThemeManager`.
+- [x] Fix `ECRectangle` and `ECAxisAlignedBoundingBox` size mismatch so layout spacing matches drawn boxes.
+- [x] Add a clean empty-canvas hint in HTML (not canvas) when no data structure is active yet.
 
 ---
 
