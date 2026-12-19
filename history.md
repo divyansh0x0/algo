@@ -6,6 +6,10 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-20 — Detailed Roadmap and Agent Rules
+- Added `plan.md` at the repo root listing verified bugs across YASL, ECS, Editor, UI, security, config, and docs, plus a phased checkbox roadmap starting with minimal black and white UI first and a two-font rule (one monospace font for the IDE, one other font for the rest of the UI).
+- Updated `AGENTS.md` to enforce checking off `plan.md` boxes, asking approval before adding large features to `plan.md`, asking how to design features outside ECS, YASL, and Editor, minimal borderless UI rules, the two-font rule, and plain-English writing rules.
+
 ## 2026-12-20 — Agent Access & Project History Documentation
 - Added `AGENTS.md` at the repository root as a compact codebase map, architecture/runtime guide, and workflow rulebook (including the requirement to output a commit message covering overall working-tree changes, even for files not edited by the agent).
 - Added `history.md` summarizing project evolution from initial prototype through the current Nuxt 4 / ECS / YASL / MVP editor implementation.
