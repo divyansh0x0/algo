@@ -3,56 +3,68 @@ import type EditorOperation from "./EditorOperation";
 import { EOpIndent } from "./EOpIndent";
 
 /**
- * Removes up to `tabSize` leading spaces from the beginning of each specified
- * line. The `removedPerLine` array is populated externally (by EOpIndent.invert
- * or by the presenter after measuring leading whitespace) to record exactly how
- * many chars were removed on each line so that the inversion is lossless.
+ * Removes up to `tabSize` leading spaces from each specified line.
+ * Processes rows from highest index to lowest and records exact removed counts
+ * so `invert()` restores the exact whitespace removed.
  */
 export class EOpOutdent implements EditorOperation {
-    private outdentedRows: number[] = [];
+    private removedCounts = new Map<number, number>();
+
     constructor(
         private readonly rows: number[],
         private readonly tabSize: number,
-    ) {}
+        private readonly exactCounts?: Map<number, number>,
+    ) {
+    }
 
     apply(model: EditorModel): void {
-        this.outdentedRows = [];
-        for (const row of this.rows) {
+        this.removedCounts = new Map<number, number>();
+        const sortedDesc = [...this.rows].sort((a, b) => b - a);
+
+        for (const row of sortedDesc) {
             const lineStart = model.doc.getLineTable().getLineStart(row);
             const lineText = model.doc.getLineText(row);
+            const limit = this.exactCounts?.get(row) ?? this.tabSize;
 
-            // Count leading spaces (up to tabSize).
             let spaces = 0;
-            while (spaces < lineText.length && lineText[spaces] === " " && spaces < this.tabSize) {
+            while (spaces < lineText.length && lineText[spaces] === " " && spaces < limit) {
                 spaces++;
             }
 
-            if(spaces > 0){
+            if (spaces > 0) {
                 model.doc.deleteRange(lineStart, spaces);
-                this.outdentedRows.push(row);
+                this.removedCounts.set(row, spaces);
             }
         }
     }
 
     invert(): EditorOperation {
-        // Use the recorded removals to reconstruct exact EOpIndent.
-        return new EOpIndent(this.outdentedRows, this.tabSize);
+        return new EOpIndent(Array.from(this.removedCounts.keys()), this.tabSize, new Map(this.removedCounts));
     }
 
-    /**
-     * Returns true if at least one line in [startRow, endRow] can be outdented.
-     * The presenter calls this before dispatching to decide whether to proceed.
-     */
-    static canOutdent(model: EditorModel, startRow  : number, endRow: number): boolean {
+    static canOutdent(model: EditorModel, startRow: number, endRow: number): boolean {
         for (let line = startRow; line <= endRow; line++) {
             const lineText = model.doc.getLineText(line);
-            if (lineText.length > 0 && lineText[0] === " ")
+            if (lineText.length > 0 && lineText[0] === " ") {
                 return true;
+            }
         }
         return false;
     }
 
-    getOutdentedLines() {
-        return this.outdentedRows;
+    getOutdentedLines(): number[] {
+        return Array.from(this.removedCounts.keys());
+    }
+
+    getRemovedCount(row: number): number {
+        return this.removedCounts.get(row) ?? 0;
+    }
+
+    getTotalRemoved(): number {
+        let total = 0;
+        for (const count of this.removedCounts.values()) {
+            total += count;
+        }
+        return total;
     }
 }

@@ -1,12 +1,11 @@
-import type { Color } from "~/lib/core/engine/utils/Color";
-import { lerpColor } from "~/lib/core/engine/utils/Lerp";
+import type { Color } from "../../utils/Color";
+import { lerpColor } from "../../utils/Lerp";
 import { ECBackgroundColor, ECBorderColor, ECTextColor } from "../components/ECColor";
 import { ECColorTransition, ECColorTransitionType } from "../components/ECTransition";
 import type { World } from "../World";
 import type { EntitySystem } from "./EntitySystem";
 
 export class TransitionSystem implements EntitySystem {
-
     start(): boolean {
         return true;
     }
@@ -14,11 +13,10 @@ export class TransitionSystem implements EntitySystem {
     update(dt: number, world: World): void {
         for (const entity of world.getEntities()) {
             const transition = world.getComponent(entity, ECColorTransition);
-            if (!transition)
-                continue;
+            if (!transition) continue;
+
             let colorComponent: Color | undefined;
-            // Determine which color to transition
-            switch (transition?.target) {
+            switch (transition.target) {
                 case ECColorTransitionType.Fill:
                     colorComponent = world.getComponent(entity, ECBackgroundColor)?.value;
                     break;
@@ -31,16 +29,17 @@ export class TransitionSystem implements EntitySystem {
             }
             if (!colorComponent) continue;
 
-            // Transition logic
-            const t = Math.min(transition.elaspedTimeMs / transition.durationMs, 1);
+            transition.elapsedTimeMs += dt;
+            const t = Math.min(transition.elapsedTimeMs / transition.durationMs, 1);
             const easedT = transition.easing(t);
             lerpColor(colorComponent, transition.startColor, transition.endColor, easedT);
-            transition.elaspedTimeMs += dt;
+
+            if (t >= 1) {
+                world.removeComponent(entity, ECColorTransition);
+            }
         }
     }
 
     end(): void {
-        throw new Error("Method not implemented.");
     }
-
 }

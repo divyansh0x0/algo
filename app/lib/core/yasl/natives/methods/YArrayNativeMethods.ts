@@ -18,11 +18,11 @@ YArrayNativeMethods.register("swap", (arr, args, context): YNativeValueWrapper =
         if (!i || !j) {
             throw new Error("Invalid args");
         }
-        if (!i.isNumber()) {
-            throw new Error("Invalid first argument. Expected number");
+        if (!i.isNumber() || !Number.isInteger(i.value)) {
+            throw new Error("Invalid first argument. Expected integer");
         }
-        if (!j.isNumber()) {
-            throw new Error("Invalid second argument. Expected number");
+        if (!j.isNumber() || !Number.isInteger(j.value)) {
+            throw new Error("Invalid second argument. Expected integer");
         }
         const a = arr.get(i.value);
         const b = arr.get(j.value);

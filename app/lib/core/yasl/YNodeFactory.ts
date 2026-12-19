@@ -71,7 +71,7 @@ export class YNodeFactory {
             false_statement,
             this.getDebugId(),
             condition.startIndex,
-            condition.endIndex,
+            false_statement.endIndex,
         );
     }
 
@@ -89,13 +89,14 @@ export class YNodeFactory {
     getIndexOperation(
         operand: YExpression,
         index: YExpression,
+        endIndex: number = index.endIndex,
     ): OpIndexingNode {
         return new OpIndexingNode(
-            index,
             operand,
+            index,
             this.getDebugId(),
             operand.startIndex,
-            operand.endIndex,
+            endIndex,
         );
     }
 
@@ -122,13 +123,17 @@ export class YNodeFactory {
         );
     }
 
-    getCallNode(callee: YExpression, args: YExpression[]): ExpCallNode {
+    getCallNode(
+        callee: YExpression,
+        args: YExpression[],
+        endIndex: number = args[args.length - 1]?.endIndex ?? callee.endIndex,
+    ): ExpCallNode {
         return new ExpCallNode(
             callee,
             args,
             this.getDebugId(),
             callee.startIndex,
-            callee.endIndex,
+            endIndex,
         );
     }
 

@@ -1,4 +1,3 @@
-// import {Entity} from "~/lib/engine/world/Entity";
 import type { EntitySystem } from "./systems/EntitySystem";
 import type { EntityComponent } from "./components";
 import type { Entity } from "./Entity";
@@ -13,16 +12,13 @@ export class World {
     private id_counter = 0;
     private components = new Map<ComponentClass, SparseSet<EntityComponent>>();
     private entities = new Array<Entity>();
-
     private entityComponentMap = new Map<Entity, Set<ComponentClass>>();
-
     private resourceMap = new Map<ResourceClass, EntityResource>();
     private systems: EntitySystem[] = [];
 
     createEntity(): Entity {
-        const entity = {id: this.id_counter++, index: this.entities.length};
+        const entity = { id: this.id_counter++, index: this.entities.length };
         this.entities.push(entity);
-
         return entity;
     }
 
@@ -35,8 +31,6 @@ export class World {
         }
         sparseSet.add(entity.id, component);
 
-        // Add component to component map
-
         let set = this.entityComponentMap.get(entity);
         if (!set) {
             set = new Set<ComponentClass>();
@@ -46,7 +40,7 @@ export class World {
         return this;
     }
 
-    removeComponent<T extends EntityComponent>(entity: Entity, componentClass: ComponentClass<T>) {
+    removeComponent<T extends EntityComponent>(entity: Entity, componentClass: ComponentClass<T>): void {
         const sparseSet = this.components.get(componentClass);
         sparseSet?.remove(entity.id);
         this.entityComponentMap.get(entity)?.delete(componentClass);
@@ -60,82 +54,82 @@ export class World {
         return this.components.get(componentClass) as SparseSet<T> | undefined;
     }
 
-    getResource<T extends EntityResource>(resourceClass: ResourceClass<T>) : T | undefined {
-        return this.resourceMap.get(resourceClass) as T;
+    getResource<T extends EntityResource>(resourceClass: ResourceClass<T>): T | undefined {
+        return this.resourceMap.get(resourceClass) as T | undefined;
     }
 
-    addResource<T extends EntityResource>(resource: EntityResource) {
+    addResource<T extends EntityResource>(resource: EntityResource): void {
         const resourceClass: ResourceClass<T> = resource.constructor as ResourceClass<T>;
-        this.resourceMap.set(resourceClass, resource)
+        this.resourceMap.set(resourceClass, resource);
     }
 
     entityHas<T extends EntityComponent>(entity: Entity, componentClass: ComponentClass<T>): boolean {
         const sparseSet = this.components.get(componentClass);
-        if (!sparseSet)
-            return false;
-
+        if (!sparseSet) return false;
         return sparseSet.contains(entity.id);
     }
 
-    addSystem(system: EntitySystem) {
-        system.start();
-        if(!this.systems.includes(system))
+    addSystem(system: EntitySystem): World {
+        if (!this.systems.includes(system)) {
             this.systems.push(system);
+            system.start();
+        }
         return this;
     }
 
-    update(dt_ms: number) {
+    update(dt_ms: number): void {
         for (let index = 0; index < this.systems.length; index++) {
-            const system = this.systems[index];
-
-            system?.update(dt_ms, this);
+            this.systems[index]?.update(dt_ms, this);
         }
     }
 
-    getEntities() {
+    getEntities(): Entity[] {
         return this.entities;
     }
 
     clearAll(): void {
         this.components.clear();
         this.entities.length = 0;
+        this.entityComponentMap.clear();
+        this.resourceMap.clear();
         this.systems.length = 0;
         this.id_counter = 0;
     }
 
     deleteEntity(entity: Entity): void {
-        const componentTypes = this.entityComponentMap.get(entity);
         const index = entity.index;
-        const last = this.entities.length - 1;
+        if (index < 0 || index >= this.entities.length || this.entities[index] !== entity) {
+            return;
+        }
+
+        const componentTypes = this.entityComponentMap.get(entity);
         if (componentTypes) {
             for (const componentClass of componentTypes) {
                 this.components.get(componentClass)?.remove(entity.id);
             }
         }
 
-        console.log("deleting:", entity, "from", this.entities);
-        //swap and remove
-        if(index !== last) {
+        const last = this.entities.length - 1;
+        if (index !== last) {
             const lastEntity = this.entities[last]!;
             this.entities[index] = lastEntity;
             lastEntity.index = index;
-
         }
         this.entities.pop();
-        this.entityComponentMap?.delete(entity);
-
+        entity.index = -1;
+        this.entityComponentMap.delete(entity);
     }
 
     deleteEntities(...entities: Entity[]): void {
-        for (let i = 0; i < entities.length; i++){
-            const entity = entities[i]!;
-            this.deleteEntity(entity);
+        for (let i = 0; i < entities.length; i++) {
+            this.deleteEntity(entities[i]!);
         }
     }
 
-    clearAllEntities(){
+    clearAllEntities(): void {
         this.components.clear();
         this.entities.length = 0;
+        this.entityComponentMap.clear();
         this.id_counter = 0;
     }
 

@@ -9,7 +9,6 @@ type KeyboardEventHandler = (event: KeyboardEvent) => void;
 
 export class EditorView {
     private presenter: EditorPresenter;
-    // private lexer = new Lexer();
     private readonly textLayer: HTMLDivElement;
     private readonly caretEl: HTMLDivElement;
     private readonly gutter: HTMLDivElement;
@@ -17,6 +16,9 @@ export class EditorView {
     private readonly activeRowElement: HTMLDivElement;
     private readonly selectionEl: HTMLDivElement;
     private readonly inputDetectorEl: HTMLInputElement;
+    private readonly handleScrollBound: () => void;
+    private lastModel: EditorModel | null = null;
+
     constructor(private container: HTMLElement) {
         const documentWrapper = document.createElement("div");
         documentWrapper.style.position = "relative";
@@ -28,10 +30,15 @@ export class EditorView {
         this.selectionEl = document.createElement("div");
         this.inputDetectorEl = document.createElement("input");
 
-        this.textLayer.tabIndex = 1;
+        this.textLayer.tabIndex = -1;
+        this.inputDetectorEl.type = "text";
+        this.inputDetectorEl.setAttribute("aria-label", "Code editor");
+        this.inputDetectorEl.setAttribute("autocomplete", "off");
+        this.inputDetectorEl.setAttribute("autocapitalize", "off");
+        this.inputDetectorEl.setAttribute("spellcheck", "false");
 
         this.inputDetectorEl.classList.add("yl-editor-input-detector");
-        documentWrapper.append(this.caretEl, this.selectionEl,this.textLayer, this.inputDetectorEl);
+        documentWrapper.append(this.caretEl, this.selectionEl, this.textLayer, this.inputDetectorEl);
         this.container.append(this.gutter, documentWrapper, this.activeRowElement);
 
         this.gutter.classList.add("yl-editor-number-gutter");
@@ -41,6 +48,14 @@ export class EditorView {
         this.textLayer.classList.add("yl-text-layer");
         this.selectionEl.classList.add("yl-selection-container");
         documentWrapper.classList.add("yl-document-wrapper");
+
+        this.handleScrollBound = () => {
+            if (this.lastModel) {
+                this.syncOverlays(this.lastModel);
+            }
+        };
+        this.textLayer.addEventListener("scroll", this.handleScrollBound);
+
         this.fontservice = new FontService(container);
         this.fontservice.init();
 
@@ -58,7 +73,7 @@ export class EditorView {
     onMouseDown(handler: MouseEventHandler): void {
         this.textLayer.onmousedown = (e) => {
             handler(e);
-            this.inputDetectorEl.focus()
+            this.inputDetectorEl.focus();
         };
     }
 
@@ -67,111 +82,132 @@ export class EditorView {
     }
 
     render(model: EditorModel): void {
+        this.lastModel = model;
         const doc = model.doc;
         const lineCount = doc.getLineCount();
-
         const charHeight = this.fontservice.getCharHeight();
-        const charWidth = this.fontservice.getCharWidth();
-
-        const caretOffset = model.carets[0]!;
+        const caretOffset = model.carets[0] ?? 0;
         const caretPos = doc.getLineAndColumn(caretOffset);
 
-        let html = "";
+        const textFragment = document.createDocumentFragment();
         for (let i = 0; i < lineCount; i++) {
             const line = doc.getLineText(i);
+            const rowEl = document.createElement("div");
+            rowEl.className = i === caretPos.line ? "yl-document-row active" : "yl-document-row";
+            rowEl.style.height = `${charHeight}px`;
 
             const lexer = new YLexer(line, true);
-
-            let text = "";
             for (const token of lexer.getTokens()) {
-                text += `<span class="${StringifyTokenType(token.type)}">${token.lexeme}</span>`;
+                const span = document.createElement("span");
+                span.className = StringifyTokenType(token.type);
+                span.textContent = token.lexeme;
+                rowEl.appendChild(span);
             }
-            const active = i === caretPos.line;
-
-            html +=
-                `<div class='yl-document-row ${active ? "active" : ""}' style='height:${charHeight}px;'>`
-                + text +
-                "</div>";
+            textFragment.appendChild(rowEl);
         }
-        this.textLayer.innerHTML = html;
+        this.textLayer.replaceChildren(textFragment);
 
-        if (this.gutter.children.length !== model.doc.getLineCount()) {
-            let html = "";
-            for (let i = 1; i <= model.doc.getLineCount(); i++) {
-                html += `<span style="height:${charHeight}px">${i}</span>`;
+        if (this.gutter.children.length !== lineCount) {
+            const gutterFragment = document.createDocumentFragment();
+            for (let i = 1; i <= lineCount; i++) {
+                const lineNumEl = document.createElement("span");
+                lineNumEl.style.height = `${charHeight}px`;
+                lineNumEl.textContent = String(i);
+                gutterFragment.appendChild(lineNumEl);
             }
-            this.gutter.innerHTML = html;
+            this.gutter.replaceChildren(gutterFragment);
         }
-        this.caretEl.style.left = `${charWidth * caretPos.column}px`;
-        this.caretEl.style.top = `${charHeight * caretPos.line}px`;
+
+        this.syncOverlays(model);
+    }
+
+    private syncOverlays(model: EditorModel): void {
+        const doc = model.doc;
+        const charHeight = this.fontservice.getCharHeight();
+        const charWidth = this.fontservice.getCharWidth();
+        const scrollLeft = this.textLayer.scrollLeft;
+        const scrollTop = this.textLayer.scrollTop;
+
+        const caretOffset = model.carets[0] ?? 0;
+        const caretPos = doc.getLineAndColumn(caretOffset);
+        const caretLeft = charWidth * caretPos.column - scrollLeft;
+        const caretTop = charHeight * caretPos.line - scrollTop;
+
+        this.caretEl.style.left = `${caretLeft}px`;
+        this.caretEl.style.top = `${caretTop}px`;
         this.caretEl.style.height = `${charHeight}px`;
 
         this.inputDetectorEl.style.height = `${charHeight}px`;
-        this.inputDetectorEl.style.top = `${charHeight * caretPos.line}px`;
-        this.inputDetectorEl.style.left = `${charWidth * caretPos.column}px`;
+        this.inputDetectorEl.style.top = `${caretTop}px`;
+        this.inputDetectorEl.style.left = `${caretLeft}px`;
 
-        this.activeRowElement.style.top = `${charHeight * caretPos.line}px`;
+        this.activeRowElement.style.top = `${caretTop}px`;
         this.activeRowElement.style.height = `${charHeight}px`;
 
-        this.selectionEl.innerHTML = "";
-        for (const selection of model.selections) {
-            const selectionStart = selection.min();
-            const selectionEnd   = selection.max();
+        this.gutter.style.transform = `translateY(${-scrollTop}px)`;
 
-            const start = model.doc.getLineAndColumn(selectionStart);
-            const end = model.doc.getLineAndColumn(selectionEnd);
+        const selectionFragment = document.createDocumentFragment();
+        for (const selection of model.selections) {
+            const start = doc.getLineAndColumn(selection.min());
+            const end = doc.getLineAndColumn(selection.max());
 
             const startSelectionEl = document.createElement("div");
-            startSelectionEl.classList.add("yl-editor-selection");
+            startSelectionEl.className = "yl-editor-selection";
+            startSelectionEl.style.top = `${start.line * charHeight - scrollTop}px`;
+            startSelectionEl.style.left = `${start.column * charWidth - scrollLeft}px`;
+            startSelectionEl.style.height = `${charHeight}px`;
 
-            startSelectionEl.style.top = `${start.line * this.fontservice.getCharHeight()}px`;
-            startSelectionEl.style.left = `${start.column * this.fontservice.getCharWidth()}px`;
-            startSelectionEl.style.height = `${this.fontservice.getCharHeight()}px`;
             if (start.line === end.line) {
-                startSelectionEl.style.width = `${(end.column - start.column) * this.fontservice.getCharWidth()}px`;
+                startSelectionEl.style.width = `${(end.column - start.column) * charWidth}px`;
             } else {
-                startSelectionEl.style.width = `100%`;
+                startSelectionEl.style.width = "100%";
 
                 const endSelectionEl = document.createElement("div");
-                endSelectionEl.classList.add("yl-editor-selection");
-                endSelectionEl.style.top = `${end.line * this.fontservice.getCharHeight()}px`;
-                endSelectionEl.style.left = `0`;
-                endSelectionEl.style.width = `${end.column * this.fontservice.getCharWidth()}px`;
-                endSelectionEl.style.height = `${this.fontservice.getCharHeight()}px`;
+                endSelectionEl.className = "yl-editor-selection";
+                endSelectionEl.style.top = `${end.line * charHeight - scrollTop}px`;
+                endSelectionEl.style.left = `${-scrollLeft}px`;
+                endSelectionEl.style.width = `${end.column * charWidth}px`;
+                endSelectionEl.style.height = `${charHeight}px`;
 
                 const lineDifference = end.line - start.line - 1;
                 if (lineDifference >= 1) {
                     const middleSelectionEl = document.createElement("div");
-                    middleSelectionEl.classList.add("yl-editor-selection");
-                    middleSelectionEl.style.top = `${(start.line + 1) * this.fontservice.getCharHeight()}px`;
-                    middleSelectionEl.style.left = `0`;
-                    middleSelectionEl.style.width = `100%`;
-                    middleSelectionEl.style.height = `${this.fontservice.getCharHeight() * lineDifference}px`;
-                    this.selectionEl.append(middleSelectionEl);
+                    middleSelectionEl.className = "yl-editor-selection";
+                    middleSelectionEl.style.top = `${(start.line + 1) * charHeight - scrollTop}px`;
+                    middleSelectionEl.style.left = "0";
+                    middleSelectionEl.style.width = "100%";
+                    middleSelectionEl.style.height = `${charHeight * lineDifference}px`;
+                    selectionFragment.appendChild(middleSelectionEl);
                 }
-                this.selectionEl.append(endSelectionEl);
+                selectionFragment.appendChild(endSelectionEl);
             }
-            this.selectionEl.append(startSelectionEl);
+            selectionFragment.appendChild(startSelectionEl);
         }
+        this.selectionEl.replaceChildren(selectionFragment);
     }
 
-    getCode() {
+    getCode(): string {
         return this.presenter.getCode();
     }
 
-    setCode(code: string) {
+    setCode(code: string): void {
         this.presenter.setCode(code);
     }
 
-    // Returns the window x,y coordinates in editor caret positions
     getEditorPosition(x: number, y: number): EditorPosition {
-        const charHeight: number = this.fontservice.getCharHeight();
-        const charWidth: number = this.fontservice.getCharWidth();
+        const charHeight = this.fontservice.getCharHeight();
+        const charWidth = this.fontservice.getCharWidth();
         const boundingBox = this.textLayer.getBoundingClientRect();
-        const row = Math.round((y - boundingBox.top) / charHeight);
-        const col = Math.round((x - boundingBox.left) / charWidth);
-        return {
-            line: row, column: col
-        };
+        const row = charHeight > 0 ? Math.floor((y - boundingBox.top + this.textLayer.scrollTop) / charHeight) : 0;
+        const col = charWidth > 0 ? Math.floor((x - boundingBox.left + this.textLayer.scrollLeft) / charWidth) : 0;
+        return { line: row, column: col };
+    }
+
+    dispose(): void {
+        this.textLayer.removeEventListener("scroll", this.handleScrollBound);
+        this.inputDetectorEl.onkeydown = null;
+        this.textLayer.onmousedown = null;
+        this.presenter.dispose();
+        this.fontservice.dispose();
     }
 }

@@ -25,9 +25,9 @@ export class ECAxisAlignedBoundingBox implements EntityComponent {
     }
 
     static containsPoint(pos: ECPosition, rect: ECAxisAlignedBoundingBox, point: Vector2D) {
-        return point.x < pos.x + rect.halfWidth + rect.relX &&
-            point.x > pos.x - rect.halfWidth + rect.relX &&
-            point.y < pos.y + rect.halfHeight + rect.relY &&
-            point.y > pos.y - rect.halfHeight + rect.relY;
+        return point.x <= pos.x + rect.halfWidth + rect.relX &&
+            point.x >= pos.x - rect.halfWidth + rect.relX &&
+            point.y <= pos.y + rect.halfHeight + rect.relY &&
+            point.y >= pos.y - rect.halfHeight + rect.relY;
     }
 }

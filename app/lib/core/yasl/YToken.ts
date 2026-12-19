@@ -175,7 +175,7 @@ export function StringifyTokenType(token_type: YTokenType): string {
             return "error";
 
         default:
-            throw "Not implemented token type stringification" + token_type;
+            throw new Error(`Not implemented token type stringification: ${token_type}`);
     }
 }
 
@@ -214,7 +214,6 @@ export const YKeywords = Object.freeze(new Map<string, YTokenType>(
         [ "return", YTokenType.RETURN ],
         [ "true", YTokenType.TRUE ],
         [ "false", YTokenType.FALSE ],
-        [ "in", YTokenType.IN ],
         [ "and", YTokenType.AND ],
         [ "or", YTokenType.OR ],
         [ "not", YTokenType.NOT ],

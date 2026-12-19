@@ -116,26 +116,6 @@ class VArray implements VObject {
     }
 }
 
-class VValue implements VObject {
-    constructor(private value: VValueType, private world: World, private name = "unknown") {
-    }
-
-    spawn(): void {
-        const entity = this.world.createEntity();
-        this.world.addComponent(entity, new ECPosition(0, 0))
-            .addComponent(entity, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.Stroke))
-            .addComponent(entity, ECAxisAlignedBoundingBox.fromRectangle(CELL_SIZE, CELL_SIZE))
-            .addComponent(entity, new ECText(this.stringify()));
-    }
-
-    kill(): void {
-    }
-
-    private stringify() {
-        return JSON.stringify(this.value);
-    }
-}
-
 function resolveYASLArray(arr: YNativeValueWrapper[]): VValueType[] {
     const resolvedArr: VValueType[] = [];
 

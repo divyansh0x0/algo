@@ -1,23 +1,31 @@
 import type { ExpCallNode, YNode } from "../YNode";
 
-export class YRuntimeError {
-    constructor(
-        public message: string,
-        public node: YNode,
-        public kind: YRuntimeErrorType// an error in programming languages where a function, method, or operation is called with an incorrect number of arguments (or operands) than what it expects
-    ) {}
-}
 export type YRuntimeErrorType =
     | "TypeError"
     | "ReferenceError"
     | "RuntimeError"
     | "ArityError";
+
+export class YRuntimeError extends Error {
+    constructor(
+        message: string,
+        public node: YNode | null = null,
+        public kind: YRuntimeErrorType = "RuntimeError"
+    ) {
+        super(message);
+        this.name = "YRuntimeError";
+        Object.setPrototypeOf(this, YRuntimeError.prototype);
+    }
+}
+
 export class YRuntimeContext {
     error: YRuntimeError | null = null;
 
-    raise(error: YRuntimeError) {
+    raise(error: YRuntimeError | { message: string; node: YNode | null; kind: YRuntimeErrorType }): void {
         if (!this.error) {
-            this.error = error;
+            this.error = error instanceof YRuntimeError
+                ? error
+                : new YRuntimeError(error.message, error.node, error.kind);
         }
     }
 
@@ -26,10 +34,10 @@ export class YRuntimeContext {
     }
 
     raiseMethodNotFound(node: ExpCallNode): void {
-
+        this.raise(new YRuntimeError("Method not found", node, "ReferenceError"));
     }
 
-    getError() {
+    getError(): YRuntimeError | null {
         return this.error;
     }
 }

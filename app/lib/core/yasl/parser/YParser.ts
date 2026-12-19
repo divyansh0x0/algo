@@ -1,6 +1,6 @@
 import type { LineMap } from "../../LineMap";
 import { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
-import { type YExpression, YProgram,type YValueType } from "../YAst";
+import { type YExpression, YProgram, type YValueType } from "../YAst";
 import { YNodeFactory } from "../YNodeFactory";
 import { YTypeChecker } from "../YTypeChecker";
 import { type YToken, type YTokenBinaryOp, YTokenType, type YTokenUnaryOp } from "../YToken";
@@ -10,13 +10,20 @@ import {
     isExpressionTerminator,
     isOperator,
     isPostfixOperator,
-    parseTypeToken
+    parseTypeToken,
+    PREFIX_BINDING_POWER
 } from "./YHelpers";
 import type { YParserError } from "./YParserError";
 
+function formatToken(token: YToken | undefined): string {
+    if (!token) return "EOF";
+    if (token.lexeme === "\n") return "newline";
+    if (token.lexeme === "\r\n") return "newline";
+    return token.lexeme ? `'${token.lexeme}'` : token.type;
+}
+
 export class YParser {
     private next_index = 0;
-    private parenthesis_count = 0;
 
     private program = new YProgram();
     private node_factory = new YNodeFactory();
@@ -24,7 +31,6 @@ export class YParser {
     private errors = Array<YParserError>();
 
     constructor(private tokens: YToken[], private line_map: LineMap) {
-
     }
 
     getProgram(): YProgram {
@@ -34,15 +40,17 @@ export class YParser {
         return this.program;
     }
 
-    getErrors() {
+    getErrors(): YParserError[] {
         return this.errors;
     }
 
-    private parseStatement() {
+    private parseStatement(): void {
         const token = this.peek();
+        if (!token) return;
 
         switch (token.type) {
             case YTokenType.STATEMENT_END:
+            case YTokenType.COMMENT:
                 this.consume();
                 break;
             case YTokenType.LET:
@@ -55,12 +63,12 @@ export class YParser {
                     break;
                 }
 
-                const inlineAssign = this.peek();
-                if (inlineAssign.type === YTokenType.INLINE_ASSIGN) {
+                const next = this.peek();
+                if (next?.type === YTokenType.INLINE_ASSIGN) {
                     this.errorToken("Inline assignment used as normal assignment, use '=' for assignments in a statement");
                     break;
                 }
-                if (isAssignmentOperator(inlineAssign.type)) {
+                if (next && isAssignmentOperator(next.type)) {
                     this.consume();
                     const rvalue = this.consumeExpression();
                     if (!rvalue) {
@@ -75,30 +83,30 @@ export class YParser {
             }
             default: {
                 const exp = this.parseExpression();
-                if (exp)
+                if (exp) {
                     this.program.addStatement(this.node_factory.getStatementExpression(exp));
+                }
                 break;
             }
-
-
         }
     }
 
-    private synchronize() {
+    private synchronize(): void {
         while (!this.isEOF()) {
             const next_token = this.peek();
-            if (next_token.type !== YTokenType.STATEMENT_END)
+            if (next_token && next_token.type !== YTokenType.STATEMENT_END) {
                 this.consume();
-            else
+            } else {
                 break;
+            }
         }
     }
 
-    private errorToken(msg: string, token: YToken | null = null) {
+    private errorToken(msg: string, token: YToken | null = null): void {
         const error_token = token == null ? this.tokens[this.next_index - 1] : token;
         if (error_token != null) {
-            const [ line1, col1 ] = this.line_map.indexToLineCol(error_token.start);
-            const [ line2, col2 ] = this.line_map.indexToLineCol(error_token.end);
+            const [line1, col1] = this.line_map.indexToLineCol(error_token.start);
+            const [line2, col2] = this.line_map.indexToLineCol(error_token.end);
             this.errors.push({
                 message: msg,
                 token: error_token,
@@ -108,107 +116,108 @@ export class YParser {
                 start_line: line1,
                 end_line: line2
             });
-            // throw Error(msg);
         }
 
         this.synchronize();
     }
 
     private consume(): YToken {
-        console.assert(this.next_index < this.tokens.length, "For some reason index of next token exceeded token stream length");
         const token = this.tokens[this.next_index];
-        if (this.next_index < this.tokens.length)
+        if (this.next_index < this.tokens.length) {
             this.next_index++;
+        }
         return token!;
     }
 
-    /**
-     * consumes the token if it matches token type and returns true otherwise false
-     */
     private match(token_type: YTokenType): boolean {
-        return this.peek().type === token_type;
+        return this.peek()?.type === token_type;
     }
 
-    private peek(): YToken {
-        if (this.next_index >= this.tokens.length)
-            return this.tokens[this.tokens.length - 1]!;
-        return this.tokens[this.next_index]!;
-    }
-
-    /**
-     *if next token matches the `token_type` consumes and returns the next token, otherwise returns null and emits an error
-     */
-    private expect(token_type: YTokenType, msg?: string) {
-        if (this.peek().type === token_type) {
-            return this.consume();
-        } else {
-            this.errorToken(msg ?? `Expected ${token_type} but got ${this.peek()}`);
-            return null;
+    private peek(): YToken | undefined {
+        if (this.next_index >= this.tokens.length) {
+            return this.tokens[this.tokens.length - 1];
         }
-
+        return this.tokens[this.next_index];
     }
 
-    private isEOF() {
+    private expect(token_type: YTokenType, msg?: string): YToken | null {
+        const token = this.peek();
+        if (token?.type === token_type) {
+            return this.consume();
+        }
+        this.errorToken(msg ?? `Expected '${token_type}' but got ${formatToken(token)}`, token ?? null);
+        return null;
+    }
+
+    private isEOF(): boolean {
         return this.next_index >= this.tokens.length;
     }
 
-
-    private parseExpression() {
+    private parseExpression(): YExpression | null {
         const token = this.peek();
-        let node = null;
+        if (!token) return null;
+
         switch (token.type) {
-
             case YTokenType.STATEMENT_END:
+            case YTokenType.COMMENT:
                 this.consume();
-                break;
+                return null;
             case YTokenType.NUMBER:
+            case YTokenType.STRING:
+            case YTokenType.TRUE:
+            case YTokenType.FALSE:
+            case YTokenType.NULL:
             case YTokenType.LPAREN:
+            case YTokenType.LBRACKET:
             case YTokenType.IDENTIFIER:
-                node = this.consumeExpression();
-                break;
-            // case YASLTokenType.LBRACE:
-            //     node = this.consumeBlock();
-            //     break
+            case YTokenType.MINUS:
+            case YTokenType.NEGATE:
+            case YTokenType.BIT_NOT:
+            case YTokenType.NOT:
+                return this.consumeExpression();
             default:
-
-                this.errorToken(`Invalid token in parseExpression`, token);
-                break;
+                this.errorToken(`Unexpected token ${formatToken(token)}`, token);
+                return null;
         }
-
-        return node;
-
     }
 
-
-    private parseDeclaration() {
+    private parseDeclaration(): void {
         this.expect(YTokenType.LET, "Assignment requires let");
-        // storing identifier
         const identifier = this.expect(YTokenType.IDENTIFIER, "Expected an identifier");
         if (!identifier) return;
-        // checking for type
+
         let types: Set<YValueType> | null = null;
         if (this.match(YTokenType.COLON)) {
-            this.consume(); // consume the colon and get type
-
-            if (this.peek().type === YTokenType.IDENTIFIER)
+            this.consume();
+            if (this.peek()?.type === YTokenType.IDENTIFIER) {
                 types = this.consumeValueType();
+            }
         }
 
-        if (this.match(YTokenType.STATEMENT_END)) {
+        if (this.isEOF() || this.match(YTokenType.STATEMENT_END)) {
             this.program.addStatement(this.node_factory.getDeclarationStatement(identifier.lexeme, null, types, identifier.start, identifier.end));
             return;
         }
 
-        this.expect(YTokenType.ASSIGN, "Invalid token");
+        const assignToken = this.expect(YTokenType.ASSIGN, "Expected '=' after variable name");
+        if (!assignToken) return;
+
         const value_node = this.consumeExpression();
-        const node = this.node_factory.getDeclarationStatement(identifier.lexeme, value_node, types, identifier.start, value_node ? value_node.endIndex : identifier.end);
+        const node = this.node_factory.getDeclarationStatement(
+            identifier.lexeme,
+            value_node,
+            types,
+            identifier.start,
+            value_node ? value_node.endIndex : identifier.end
+        );
         this.program.addStatement(node);
     }
 
-    private consumeValueType() {
+    private consumeValueType(): Set<YValueType> {
         const allowed_types = new Set<YValueType>();
-        while (true) {
+        while (!this.isEOF()) {
             const token = this.peek();
+            if (!token) break;
             const value_type = parseTypeToken(token);
             if (value_type === null) {
                 if (token.type !== YTokenType.BIT_OR) {
@@ -222,18 +231,16 @@ export class YParser {
         return allowed_types;
     }
 
-    /**
-     * Runs first on the left most operand. It handles parsing prefix operators and values.
-     * @param token must have been consumed before passing into this function
-     * @private
-     */
     private nud(token: YToken): YExpression | null {
         switch (token.type) {
             case YTokenType.MINUS:
+            case YTokenType.NEGATE:
+            case YTokenType.BIT_NOT:
             case YTokenType.NOT: {
-                const right_node = this.consumeExpression(0);
-                if (right_node && YTypeChecker.isExpression(right_node))
+                const right_node = this.consumeExpression(PREFIX_BINDING_POWER);
+                if (right_node && YTypeChecker.isExpression(right_node)) {
                     return this.node_factory.getUnaryExpression(token.type as YTokenUnaryOp, right_node, token.start, right_node.endIndex);
+                }
                 break;
             }
             case YTokenType.NUMBER:
@@ -247,52 +254,49 @@ export class YParser {
             }
             case YTokenType.LBRACKET: {
                 const values: YExpression[] = [];
-                while (this.peek().type !== YTokenType.RBRACKET) {
-                    if (this.isEOF()) {
+                while (!this.isEOF() && this.peek()?.type !== YTokenType.RBRACKET) {
+                    const exp = this.consumeExpression(0);
+                    if (exp) {
+                        values.push(exp);
+                    }
+                    const sep = this.peek();
+                    if (!sep) {
                         this.errorToken("Unexpected EOF while reading array");
                         break;
                     }
-                    const exp = this.consumeExpression(0);
-                    if (exp)
-                        values.push(exp);
-                    token = this.peek();
-                    if (token.type === YTokenType.COMMA) {
+                    if (sep.type === YTokenType.COMMA) {
                         this.consume();
-                    } else if (token.type === YTokenType.RBRACKET) {
-                        this.consume();
-                        this.parenthesis_count--;
+                    } else if (sep.type === YTokenType.RBRACKET) {
                         break;
                     } else {
-                        this.errorToken("Expected ) at the end of function call", token);
+                        this.errorToken(`Expected ']' or ',' in array literal but got ${formatToken(sep)}`, sep);
                         break;
                     }
                 }
-
+                this.expect(YTokenType.RBRACKET, "Expected ']' at the end of array literal");
                 return this.node_factory.getArrayLiteral(values);
             }
             case YTokenType.TRUE:
                 return this.node_factory.getLiteralNode(new YNativeValueWrapper(true), token.start, token.end);
             case YTokenType.FALSE:
                 return this.node_factory.getLiteralNode(new YNativeValueWrapper(false), token.start, token.end);
+            case YTokenType.NULL:
+                return this.node_factory.getLiteralNode(YNativeValueWrapper.NULL, token.start, token.end);
             case YTokenType.STRING:
                 return this.node_factory.getLiteralNode(new YNativeValueWrapper(token.literal as string), token.start, token.end);
             default:
-                this.errorToken(`Unexpected token in nud: ${token.lexeme}`, token);
+                this.errorToken(`Unexpected token ${formatToken(token)}`, token);
                 break;
         }
         return null;
     }
 
-    /**
-     * @param op_token Must be pre consumed
-     * @param left_node
-     * @param bp
-     */
-    private led(op_token: YToken, left_node: YExpression, bp: [ number, number ]): YExpression | null {
-        const [ , right_bp ] = bp;
-        // Postfix operators
+    private led(op_token: YToken, left_node: YExpression, bp: [number, number]): YExpression | null {
+        const [, right_bp] = bp;
+
         if (isPostfixOperator(op_token.type)) {
-            if (!isExpressionTerminator(this.peek().type)) {
+            const next = this.peek();
+            if (next && !isExpressionTerminator(next.type)) {
                 this.errorToken("Postfix operators can only be followed by an expression terminator");
             }
             if (!YTypeChecker.isLValue(left_node)) {
@@ -302,101 +306,94 @@ export class YParser {
             return this.node_factory.getPostfixOperation(op_token, left_node);
         }
 
-        // Indexing operator
-        // identifier followed by '[' marks start of array access
         if (op_token.type === YTokenType.LBRACKET) {
             const index = this.consumeExpression(0);
             if (!index) {
                 this.errorToken("Invalid expression used for index");
             }
-            this.expect(YTokenType.RBRACKET, "Expected ']' ");
-            if (index)
-                return this.node_factory.getIndexOperation(left_node, index);
+            const closeBracket = this.expect(YTokenType.RBRACKET, "Expected ']'");
+            if (index) {
+                return this.node_factory.getIndexOperation(left_node, index, closeBracket?.end ?? index.endIndex);
+            }
+            return null;
         }
 
-        // Function call
         if (op_token.type === YTokenType.LPAREN) {
             if (!YTypeChecker.isLValue(left_node)) {
                 this.errorToken("Invalid function call. Only a valid LValue can have a function call");
                 return null;
             }
 
-            // Argument parsing
             const args: YExpression[] = [];
-            this.parenthesis_count++;
+            let closeParen: YToken | null = null;
             if (!this.match(YTokenType.RPAREN)) {
-                let token = null;
                 while (!this.isEOF()) {
                     const expr = this.consumeExpression(0);
-                    if (expr)
+                    if (expr) {
                         args.push(expr);
-
-                    token = this.peek();
-                    if (token.type === YTokenType.COMMA) {
+                    }
+                    const next = this.peek();
+                    if (!next) {
+                        this.errorToken("Expected ')' at the end of function call");
+                        break;
+                    }
+                    if (next.type === YTokenType.COMMA) {
                         this.consume();
-                    } else if (token.type === YTokenType.RPAREN) {
-                        this.consume();
-                        this.parenthesis_count--;
+                    } else if (next.type === YTokenType.RPAREN) {
+                        closeParen = this.consume();
                         break;
                     } else {
-                        this.errorToken("Expected ) at the end of function call", token);
+                        this.errorToken(`Expected ')' at the end of function call but got ${formatToken(next)}`, next);
                         break;
                     }
                 }
             } else {
-                //left parenthesis was immediately followed by right parenthesis
-                this.consume();
+                closeParen = this.consume();
             }
-            return this.node_factory.getCallNode(left_node, args);
+            return this.node_factory.getCallNode(left_node, args, closeParen?.end ?? left_node.endIndex);
         }
 
-        //For binary operators only
         const right_node = this.consumeExpression(right_bp);
-        if (!right_node)
+        if (!right_node) {
             return null;
+        }
 
-        //Assignment
         if (op_token.type === YTokenType.INLINE_ASSIGN) {
             return this.node_factory.getAssignmentExpression(left_node, right_node);
         }
-        //Property access
+
         if (op_token.type === YTokenType.DOT) {
-            if (YTypeChecker.isExpression(left_node) && YTypeChecker.isExpression(right_node)) {
+            if (YTypeChecker.isExpression(left_node) && YTypeChecker.isIdentifier(right_node)) {
                 return this.node_factory.getPropertyAccessExpression(left_node, right_node);
             }
-            this.errorToken("The right side of property access must be a valid identifier but was " + left_node.type);
+            this.errorToken(`The right side of property access must be an identifier, got ${right_node.type}`);
             return null;
         }
+
         return this.node_factory.getBinaryExpression(op_token.type as YTokenBinaryOp, left_node, right_node);
     }
 
-    /**
-     * @param min_binding_power Operators with binding power less than this will be ignored
-     */
     private consumeExpression(min_binding_power: number = 0): YExpression | null {
+        if (this.isEOF()) return null;
         const token = this.consume();
-        // console.log("lexeme", token)
         let left_node = this.nud(token);
 
         while (!this.isEOF()) {
-            if (!left_node)
-                return null;
+            if (!left_node) return null;
 
             const op_token = this.peek();
-            if (!isOperator(op_token)) {
+            if (!op_token || !isOperator(op_token)) {
                 return left_node;
             }
 
             const bp = getBindingPower(op_token.type);
             if (!bp) break;
-            const [ left_binding_power ] = bp;
+            const [left_binding_power] = bp;
 
             if (left_binding_power < min_binding_power) break;
 
-
-            this.consume();//consume the operator
+            this.consume();
             left_node = this.led(op_token, left_node, bp);
-
         }
 
         return left_node;

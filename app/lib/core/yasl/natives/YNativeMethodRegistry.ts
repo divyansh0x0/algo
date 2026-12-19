@@ -1,5 +1,5 @@
 import type { YNativeMethod, YNativeMethodContext } from "./YNativeMethod";
-import  { YNativeValueWrapper } from "./YNativeValueWrapper";
+import type { YNativeValueWrapper } from "./YNativeValueWrapper";
 
 export class YNativeMethodRegistry<T> {
     private readonly methods = new Map<string, YNativeMethod<T>>();
@@ -13,8 +13,9 @@ export class YNativeMethodRegistry<T> {
 
     call(name: string, target: T, args: YNativeValueWrapper[], context: YNativeMethodContext): YNativeValueWrapper {
         const method = this.methods.get(name);
-        if (!method)
-            return YNativeValueWrapper.NULL;
+        if (!method) {
+            throw new Error(`Method '${name}' does not exist`);
+        }
 
         return method(target, args, context);
     }

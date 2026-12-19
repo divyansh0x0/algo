@@ -9,7 +9,6 @@ export class KinematicsSystem implements EntitySystem {
     }
 
     update(dt: number, world: World): void {
-        // console.log("KinematicsSystem update with dt=", dt);
         for (const entity of world.getEntities()) {
             const pos = world.getComponent(entity, ECPosition);
             const vel = world.getComponent(entity, ECVelocity);

@@ -2,94 +2,109 @@ import { Vector2D } from "../../utils";
 import type { EntityResource } from "./EntityResource";
 import type { ERCamera } from "./ERCamera";
 
-export class ERMouse implements EntityResource{
-
-    private mousePosition: Vector2D = new Vector2D(0, 0);
-    private mousePressed: boolean = false;
-    private mouseClicked: boolean = false;
-    private scrollDelta: number = 0;
+export class ERMouse implements EntityResource {
+    private mousePosition = new Vector2D(0, 0);
+    private mousePressed = false;
+    private mouseClicked = false;
+    private scrollDelta = 0;
     private buttonsConsumed = false;
-    constructor(private ctx: CanvasRenderingContext2D){
+
+    private readonly handleMouseUp = (e: MouseEvent) => {
+        this.updatePositionFromClient(e.clientX, e.clientY);
+        this.mousePressed = false;
+    };
+
+    private readonly handleMouseMove = (e: MouseEvent) => {
+        this.updatePositionFromClient(e.clientX, e.clientY);
+    };
+
+    private readonly handleMouseDown = (e: MouseEvent) => {
+        this.updatePositionFromClient(e.clientX, e.clientY);
+        this.mousePressed = true;
+    };
+
+    private readonly handleClick = (e: MouseEvent) => {
+        this.updatePositionFromClient(e.clientX, e.clientY);
+        this.mouseClicked = true;
+    };
+
+    private readonly handleWheel = (e: WheelEvent) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.scrollDelta = Math.sign(e.deltaY);
+    };
+
+    constructor(private ctx: CanvasRenderingContext2D) {
         const canvas = ctx.canvas;
-
-
-        window.addEventListener("mouseup", (e) => {
-            const canvas = this.ctx.canvas;
-            const x = e.clientX - canvas.clientLeft;
-            const y = e.clientY - canvas.clientTop;
-            this.mousePressed = false;
-            this.mousePosition.set(x, y);
-        });
-        window.addEventListener("mousemove", (e) => {
-            const canvas = this.ctx.canvas;
-            const x = e.clientX - canvas.clientLeft;
-            const y = e.clientY - canvas.clientTop;
-            this.mousePosition.set(x, y);
-        });
-        canvas.addEventListener("mousedown", (e) => {
-            this.mousePosition.set(e.clientX, e.clientY);
-            this.mousePressed = true;
-        });
-        canvas.addEventListener("click", (e) => {
-            this.mousePosition.set(e.clientX, e.clientY);
-            this.mouseClicked = true;
-        });
-        canvas.addEventListener("wheel", (e) => {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            this.scrollDelta = Math.sign(e.deltaY);
-        })
-    }
-
-    setCursorType(name: "default" |"move" | "pointer"){
-        switch(name){
-            case "move":
-                this.ctx.canvas.style.cursor = "move";
-                break;
-            case "default":
-                this.ctx.canvas.style.cursor = "default";
-                break;
-            case "pointer":
-                this.ctx.canvas.style.cursor = "pointer";
-                break;
-            default:
-                this.ctx.canvas.style.cursor = "default";
-                break;
+        if (typeof window !== "undefined") {
+            window.addEventListener("mouseup", this.handleMouseUp);
+            window.addEventListener("mousemove", this.handleMouseMove);
         }
+        canvas.addEventListener("mousedown", this.handleMouseDown);
+        canvas.addEventListener("click", this.handleClick);
+        canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     }
 
-    isConsumed():boolean {
+    dispose(): void {
+        const canvas = this.ctx.canvas;
+        if (typeof window !== "undefined") {
+            window.removeEventListener("mouseup", this.handleMouseUp);
+            window.removeEventListener("mousemove", this.handleMouseMove);
+        }
+        canvas.removeEventListener("mousedown", this.handleMouseDown);
+        canvas.removeEventListener("click", this.handleClick);
+        canvas.removeEventListener("wheel", this.handleWheel);
+    }
+
+    private updatePositionFromClient(clientX: number, clientY: number): void {
+        const canvas = this.ctx.canvas;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+        this.mousePosition.set((clientX - rect.left) * dpr, (clientY - rect.top) * dpr);
+    }
+
+    setCursorType(name: "default" | "move" | "pointer"): void {
+        this.ctx.canvas.style.cursor = name;
+    }
+
+    isConsumed(): boolean {
         return this.buttonsConsumed;
     }
 
-    consumeButtons():void{
+    consumeButtons(): void {
         this.buttonsConsumed = true;
     }
-    getWorldPosition(camera:ERCamera): Vector2D {
+
+    getWorldPosition(camera: ERCamera): Vector2D {
         const originX = this.ctx.canvas.width / 2;
         const originY = this.ctx.canvas.height / 2;
-        return new Vector2D(camera.position.x + (this.mousePosition.x - originX)/camera.scale, camera.position.y + (this.mousePosition.y - originY)/camera.scale);
+        return new Vector2D(
+            camera.position.x + (this.mousePosition.x - originX) / camera.scale,
+            camera.position.y - (this.mousePosition.y - originY) / camera.scale
+        );
     }
-    /**
-     * Returns the vertical mouse scroll delta. The last delta is cleared once this is called
-     */
+
     get lastScrollDelta(): number {
         const lastScrollDelta = this.scrollDelta;
         this.scrollDelta = 0;
         return lastScrollDelta;
     }
 
-    get position(){
+    get position(): Vector2D {
         return this.mousePosition;
     }
-    get clicked(){
-        return this.mouseClicked;
+
+    get clicked(): boolean {
+        const wasClicked = this.mouseClicked;
+        this.mouseClicked = false;
+        return wasClicked;
     }
 
-    get pressed(){
+    get pressed(): boolean {
         return this.mousePressed;
     }
-    releaseButtons() {
-        this.buttonsConsumed=false; 
+
+    releaseButtons(): void {
+        this.buttonsConsumed = false;
     }
 }

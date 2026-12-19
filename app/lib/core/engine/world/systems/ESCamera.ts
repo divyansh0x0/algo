@@ -1,8 +1,8 @@
 import { Easings, lerp, MathUtils, Vector2D } from "../../utils";
 import { ERCamera, ERMouse } from "../resources";
 
-import type { World } from "../World.ts";
-import type { EntitySystem } from "./EntitySystem.ts";
+import type { World } from "../World";
+import type { EntitySystem } from "./EntitySystem";
 
 export class ESCamera implements EntitySystem {
     private isDragging: boolean = false;

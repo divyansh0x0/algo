@@ -1,5 +1,4 @@
 import type { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
-import type { YArrayObj } from "../natives/YArrayObj";
 import type { YTokenBinaryOp, YTokenUnaryOp } from "../YToken";
 import {
     TracerType,
@@ -37,7 +36,7 @@ export class YTraceList {
             type: TracerType.ASSIGN_VARIABLE,
             line,
             variable_name,
-            value,
+            value: value.copy(),
         } as YTracerAssignVariable);
     }
 
@@ -46,32 +45,32 @@ export class YTraceList {
             type: TracerType.BINARY_OPERATION,
             line,
             operator,
-            left,
-            right,
-            result,
+            left: left.copy(),
+            right: right.copy(),
+            result: result.copy(),
         } as YTracerBinaryOperation);
     }
 
-    emitUnaryOperation(operator: YTokenBinaryOp, operand: YTokenUnaryOp, result: YNativeValueWrapper, line: number) {
+    emitUnaryOperation(operator: YTokenUnaryOp, operand: YNativeValueWrapper, result: YNativeValueWrapper, line: number) {
         this.emit({
             type: TracerType.UNARY_OPERATION,
             line,
             operator,
-            operand,
-            result,
+            operand: operand.copy(),
+            result: result.copy(),
         } as YTracerUnaryOperation);
     }
 
-    emitArrayWrite(array_name: YArrayObj, value: YNativeValueWrapper, line: number) {
+    emitArrayWrite(array_name: string, value: YNativeValueWrapper, line: number) {
         this.emit({
             type: TracerType.ARRAY_WRITE,
             array_name,
-            value,
+            value: value.copy(),
             line
         } as YTracerArrayWrite);
     }
 
-    emitArrayRead(array_name: YArrayObj, read_index: number, line: number) {
+    emitArrayRead(array_name: string, read_index: number, line: number) {
         this.emit({
             type: TracerType.ARRAY_READ,
             array_name,

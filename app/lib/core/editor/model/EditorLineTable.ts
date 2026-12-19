@@ -23,11 +23,11 @@ export class EditorLineTable {
     }
     getCharacterOffset(line: number, column: number): number {
         const lineStart = this.getLineStart(line);
-        if(lineStart === undefined) {
+        if (lineStart === undefined) {
             return 0;
         }
-        const lineEnd = this.getLineEnd(line + 1);
-        return Math.min(lineStart + column,lineEnd);
+        const lineEnd = this.getLineEnd(line);
+        return Math.max(lineStart, Math.min(lineStart + Math.max(0, column), lineEnd));
     }
     getLineStart(line: number): number {
         if(line < 0){
@@ -40,6 +40,7 @@ export class EditorLineTable {
     }
     // Binary search
     findLineNumber(offset: number): number {
+        if (offset <= 0) return 0;
         let low = 0, high = this.lineStarts.length - 1;
         while (low <= high) {
             const mid = (low + high) >> 1;
@@ -49,7 +50,7 @@ export class EditorLineTable {
                 low = mid + 1;
             }
         }
-        return low - 1;
+        return Math.max(0, low - 1);
     }
     getLineCount(): number {
         return this.lineStarts.length;
@@ -69,7 +70,6 @@ export class EditorLineTable {
         const lineNumber = this.findLineNumber(offset);
         const start = this.getLineStart(lineNumber);
         const end = this.getLineEnd(lineNumber);
-        console.log("line:",lineNumber, start, end);
         return { start, end };
     }
 }

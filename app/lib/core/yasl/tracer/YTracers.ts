@@ -3,18 +3,15 @@
  * monitor the execution of YASL code, capturing events such as function calls,
  * returns, line executions, and exceptions.
  *
- *
  * Each tracer will be used for visualization purpose.
  */
 import type { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
-import type { YArrayObj } from "../natives/YArrayObj";
 import type { YTokenBinaryOp, YTokenUnaryOp } from "../YToken";
 
 export enum TracerType {
     DECLARE_VARIABLE,
     DECLARE_FUNCTION,
     ASSIGN_VARIABLE,
-
 
     BINARY_OPERATION,
     UNARY_OPERATION,
@@ -38,7 +35,6 @@ export interface YTracer {
     type: TracerType;
     line: number;
 }
-
 
 export interface YTracerDeclareVariable extends YTracer {
     type: TracerType.DECLARE_VARIABLE;
@@ -64,19 +60,19 @@ export interface YTracerBinaryOperation extends YTracer {
 export interface YTracerUnaryOperation extends YTracer {
     type: TracerType.UNARY_OPERATION;
     operator: YTokenUnaryOp;
-    operand: YTokenUnaryOp;
+    operand: YNativeValueWrapper;
     result: YNativeValueWrapper;
 }
 
 export interface YTracerArrayWrite extends YTracer {
     type: TracerType.ARRAY_WRITE;
-    array_name: YArrayObj;
+    array_name: string;
     value: YNativeValueWrapper;
 }
 
 export interface YTracerArrayRead extends YTracer {
     type: TracerType.ARRAY_READ;
-    array_name: YArrayObj;
+    array_name: string;
     read_index: number;
 }
 

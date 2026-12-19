@@ -1,11 +1,12 @@
-import { MathUtils, Vector2D } from "../../utils";
+import { Easings, MathUtils, Vector2D } from "../../utils";
 import { ECPosition } from "../components";
 import { ECAxisAlignedBoundingBox } from "../components/ECAxisAlignedBoundingBox";
 import { ECMoveTo } from "../components/ECMoveTo";
-import {  ECStackLayout, ECStackLayoutDirection } from "../components/ECStackLayout";
+import { ECStackLayout, ECStackLayoutDirection } from "../components/ECStackLayout";
 import type { Entity } from "../Entity";
 import type { World } from "../World";
 import type { EntitySystem } from "./EntitySystem";
+
 export class ESStackLayout implements EntitySystem {
     end(): void {
     }
@@ -14,60 +15,61 @@ export class ESStackLayout implements EntitySystem {
         return true;
     }
 
-    private layHorizontally(stackLayout: ECStackLayout, layoutCenter: Vector2D, members: Entity[], world: World) {
+    private moveMemberTo(world: World, member: Entity, oldPos: ECPosition, targetX: number, targetY: number): void {
+        if (MathUtils.equateFloats(oldPos.x, targetX) && MathUtils.equateFloats(oldPos.y, targetY)) {
+            world.removeComponent(member, ECMoveTo);
+            return;
+        }
+        const target = new Vector2D(targetX, targetY);
+        world.addComponent(member, new ECMoveTo(oldPos.copy(), target, 250, Easings.easeInOutSin));
+    }
+
+    private layHorizontally(stackLayout: ECStackLayout, layoutCenter: Vector2D, members: Entity[], world: World): void {
         let stackHalfWidth = 0;
         for (const member of members) {
             const aabb = world.getComponent(member, ECAxisAlignedBoundingBox);
             if (!aabb) {
-                throw new Error("Axis Aligned Bounding Box must be defined for a member for a stack layout entity. Add ECAxisAlignedBoundingBox component to all layout members");
+                throw new Error("Axis Aligned Bounding Box must be defined for a member of a stack layout entity.");
             }
             stackHalfWidth += aabb.halfWidth;
         }
-        stackHalfWidth += stackLayout.spacing * (members.length - 1) / 2;
+        stackHalfWidth += stackLayout.spacing * Math.max(0, members.length - 1) / 2;
 
         let lastX = layoutCenter.x - stackHalfWidth;
         for (const member of members) {
             const aabb = world.getComponent(member, ECAxisAlignedBoundingBox);
             const oldPos = world.getComponent(member, ECPosition);
             if (!oldPos || !aabb) {
-                throw new Error("Position must be defined for a member for a stack layout entity. Add ECPosition component to all layout members");
+                throw new Error("Position must be defined for a member of a stack layout entity.");
             }
 
             lastX += aabb.halfWidth;
-            const newX = lastX;
-            const newY = layoutCenter.y;
-
-            if (!world.entityHas(member, ECMoveTo) && (!MathUtils.equateFloats(oldPos.x, newX) || !MathUtils.equateFloats(oldPos.y, newY))) {
-                const newPos = new Vector2D(newX,newY);
-                world.addComponent(member, new ECMoveTo(oldPos.copy(),newPos));
-
-            }
-
+            this.moveMemberTo(world, member, oldPos, lastX, layoutCenter.y);
             lastX += aabb.halfWidth + stackLayout.spacing;
         }
     }
 
-    private layVertically(stackLayout: ECStackLayout, layoutCenter: Vector2D, members: Entity[], world: World) {
+    private layVertically(stackLayout: ECStackLayout, layoutCenter: Vector2D, members: Entity[], world: World): void {
         let stackHalfHeight = 0;
         for (const member of members) {
             const aabb = world.getComponent(member, ECAxisAlignedBoundingBox);
             if (!aabb) {
-                throw new Error("Axis Aligned Bounding Box must be defined for a member for a stack layout entity. Add ECAxisAlignedBoundingBox component to all layout members");
+                throw new Error("Axis Aligned Bounding Box must be defined for a member of a stack layout entity.");
             }
             stackHalfHeight += aabb.halfHeight;
         }
-        stackHalfHeight += stackLayout.spacing * (members.length - 1) / 2;
+        stackHalfHeight += stackLayout.spacing * Math.max(0, members.length - 1) / 2;
+
         let lastY = layoutCenter.y - stackHalfHeight;
         for (const member of members) {
             const aabb = world.getComponent(member, ECAxisAlignedBoundingBox);
-            const pos = world.getComponent(member, ECPosition);
-            if (!pos || !aabb) {
-                throw new Error("Position must be defined for a member for a stack layout entity. Add ECPosition component to all layout members");
+            const oldPos = world.getComponent(member, ECPosition);
+            if (!oldPos || !aabb) {
+                throw new Error("Position must be defined for a member of a stack layout entity.");
             }
 
             lastY += aabb.halfHeight;
-            pos.x = layoutCenter.x;
-            pos.y = lastY;
+            this.moveMemberTo(world, member, oldPos, layoutCenter.x, lastY);
             lastY += aabb.halfHeight + stackLayout.spacing;
         }
     }
@@ -76,20 +78,17 @@ export class ESStackLayout implements EntitySystem {
         for (const entity of world.getEntities()) {
             const stackLayout = world.getComponent(entity, ECStackLayout);
             const layoutCenter = world.getComponent(entity, ECPosition);
-            if (!stackLayout || !layoutCenter)
-                continue;
+            if (!stackLayout || !layoutCenter) continue;
+            if (!stackLayout.isDirty) continue;
 
-            if (!stackLayout.isDirty)
-                continue;
-            // const layoutAABB = world.getComponent(entity,ECAxisAlignedBoundingBox);
             const members = stackLayout.getMembers();
-            if (stackLayout.direction === ECStackLayoutDirection.Horizontal)
+            if (stackLayout.direction === ECStackLayoutDirection.Horizontal) {
                 this.layHorizontally(stackLayout, layoutCenter, members, world);
-            else
+            } else {
                 this.layVertically(stackLayout, layoutCenter, members, world);
+            }
 
             stackLayout.isDirty = false;
         }
     }
-
 }

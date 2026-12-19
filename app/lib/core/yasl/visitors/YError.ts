@@ -1,9 +1,9 @@
-export class YError extends Error {
-    constructor(message: string) {
-        super(message);         // Pass message to the base Error class
-        this.name = "YError";  // Set a custom error name
+import { YRuntimeError } from "../tracer/YRuntimeError";
 
-        // Fix prototype chain (necessary for instanceof to work correctly in ES5/ES6)
+export class YError extends YRuntimeError {
+    constructor(message: string) {
+        super(message, null, "RuntimeError");
+        this.name = "YError";
         Object.setPrototypeOf(this, YError.prototype);
     }
 }

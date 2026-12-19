@@ -16,7 +16,6 @@ export class Graph {
             .attach("C3B", [ "C3C" ])
             .attach("Cluster1", [ "Cluster2" ])
             .attach("Cluster2", [ "Cluster3" ]);
-//console.log("clustered", clustered_graph);
     public static spider_web_graph =
         new Graph("Center")
             .attach("Center", [ "N1", "N2", "N3", "N4", "N5", "N6" ])
@@ -124,11 +123,11 @@ export class Graph {
     }
 
     toString(): string {
-        let str = "";
+        const lines: string[] = [];
         for (const [ node, neighbors ] of this.adjacency_mapping.entries()) {
-            str += `${node} → ${[ ...neighbors ].join(", ")}`;
+            lines.push(`${node} → ${[ ...neighbors ].join(", ")}`);
         }
-        return str;
+        return lines.join("\n");
     }
 
 }

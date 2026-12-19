@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Engine, World } from '../../../lib/core/engine';
+import { ERMouse } from '../../../lib/core/engine/world/resources';
 
 defineProps({
     empty: {
@@ -51,6 +52,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     observer?.disconnect();
     observer = null;
+    scene.getResource(ERMouse)?.dispose();
     engine.stop();
 });
 </script>

@@ -1,6 +1,6 @@
 import type { Color } from "../../utils/Color";
 import { type EasingFunction, Easings } from "../../utils/Easing";
-import type {  EntityComponent } from "./EntityComponent";
+import type { EntityComponent } from "./EntityComponent";
 
 export enum ECColorTransitionType {
     Fill,
@@ -9,8 +9,7 @@ export enum ECColorTransitionType {
 }
 
 export class ECColorTransition implements EntityComponent {
-    public elaspedTimeMs: number = 0;
-   
+    public elapsedTimeMs = 0;
 
     constructor(
         public startColor: Color,
@@ -19,5 +18,5 @@ export class ECColorTransition implements EntityComponent {
         public target: ECColorTransitionType,
         public easing: EasingFunction = Easings.linear
     ) {
-    };
+    }
 }

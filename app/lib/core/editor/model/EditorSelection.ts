@@ -2,9 +2,9 @@
  * Represents a directional selection between two document offsets.
  *
  * `anchor` — the fixed end (where the selection started).
- * `active` — the moving end (where the caret currently is).
+ * `head` — the moving end (where the caret currently is).
  *
- * The selection may be reversed (active < anchor).
+ * The selection may be reversed (head < anchor).
  */
 export class EditorSelection {
     constructor(
@@ -22,7 +22,7 @@ export class EditorSelection {
         return this.anchor < this.head ? this.head : this.anchor;
     }
 
-    /** True when the active end is before the anchor (right-to-left selection). */
+    /** True when the head end is before the anchor (right-to-left selection). */
     isReversed(): boolean {
         return this.head < this.anchor;
     }

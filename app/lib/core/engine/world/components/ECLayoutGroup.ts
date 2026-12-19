@@ -3,7 +3,6 @@ import type {  EntityComponent } from "./EntityComponent";
 
 export class ECLayoutGroup implements EntityComponent {
     changed: boolean = false;
-    private nextMemberIndex = 0;
     private members: Array<Entity> = [];
 
     get allMembers() {

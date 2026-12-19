@@ -1,8 +1,9 @@
 <script lang="ts" setup>
-import { onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorView } from '../../../lib/core/editor/view/EditorView';
 import type { YTracer } from '../../../lib/core/yasl/tracer/YTracers';
-import { YLexer, YParser } from '../../../lib/core/yasl';
+import { YLexer, YParser, YTokenType } from '../../../lib/core/yasl';
+import type { LexerError } from '../../../lib/core/yasl/parser/YLexer';
 import { TracerVisitor } from '../../../lib/core/yasl/visitors/TracerVisitor';
 import SplitPane from '../../ui/SplitPane.vue';
 import EditorToolbar from './EditorToolbar.vue';
@@ -29,6 +30,11 @@ onMounted(() => {
     if (!editorEl.value) return;
     editorView = new EditorView(editorEl.value);
     setCode(props.code);
+});
+
+onBeforeUnmount(() => {
+    editorView?.dispose();
+    editorView = null;
 });
 
 function setCode(newCode: string) {
@@ -63,12 +69,23 @@ function runCode() {
     }
 
     const lexer = new YLexer(code);
-    const parser = new YParser(lexer.getTokens(), lexer.getLineMap());
+    const tokens = lexer.getTokens();
+    const lexerErrors = tokens.filter(token => token.type === YTokenType.ERROR);
+    for (const token of lexerErrors) {
+        const err = token.literal as LexerError | null;
+        if (err && typeof err === 'object') {
+            pushLog(`Line ${err.line + 1}:${err.column + 1} — ${err.message}`, 'error');
+        } else {
+            pushLog(`Invalid token '${token.lexeme}'`, 'error');
+        }
+    }
+
+    const parser = new YParser(tokens, lexer.getLineMap());
     const parsingErrors = parser.getErrors();
     for (const error of parsingErrors) {
-        pushLog(String(error), 'error');
+        pushLog(`Line ${error.start_line + 1}:${error.start_col + 1} — ${error.message}`, 'error');
     }
-    if (parsingErrors.length > 0) {
+    if (lexerErrors.length > 0 || parsingErrors.length > 0) {
         props.onRunComplete?.([]);
         return;
     }

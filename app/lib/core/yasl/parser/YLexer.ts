@@ -16,25 +16,25 @@ export class YLexer {
     private curr_read_index = 0;
     private start_read_index = 0;
     private next_read_index = 0;
-    private whitespace_regex = /\s/;
     private is_analysis_complete = false;
 
     constructor(private text: string, private tokenise_whitespaces = false) {
     }
 
     getTokens(): YToken[] {
+        if (this.is_analysis_complete) {
+            return this.tokens_list;
+        }
         while (!this.isEOF()) {
             this.start_read_index = this.next_read_index;
             this.scanToken();
         }
-        if (!this.is_analysis_complete) {
-            this.start_read_index = this.next_read_index;
-            this.is_analysis_complete = true;
-        }
+        this.start_read_index = this.next_read_index;
+        this.is_analysis_complete = true;
         return this.tokens_list;
     }
 
-    scanToken() {
+    scanToken(): void {
         const c = this.consume();
 
         if (c.match(/[a-zA-Z_]/)) {
@@ -46,10 +46,19 @@ export class YLexer {
             return;
         }
         switch (c) {
-            case ";":
+            case "\r":
+                if (this.peek() === "\n") {
+                    this.consume();
+                    this.addToken(YTokenType.STATEMENT_END, null);
+                    this.lineMap.push(this.curr_read_index);
+                }
+                break;
             case "\n":
                 this.addToken(YTokenType.STATEMENT_END, null);
                 this.lineMap.push(this.curr_read_index);
+                break;
+            case ";":
+                this.addToken(YTokenType.STATEMENT_END, null);
                 break;
 
             case "(":
@@ -67,14 +76,15 @@ export class YLexer {
                 this.addToken(c as YTokenType);
                 break;
             case ":":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.INLINE_ASSIGN);
-                } else
+                } else {
                     this.addToken(YTokenType.COLON);
+                }
                 break;
             case "=":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.EQUAL_EQUAL);
                 } else {
@@ -82,10 +92,10 @@ export class YLexer {
                 }
                 break;
             case "<":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.LESS_THAN_EQUAL_TO);
-                } else if (this.peek() == "<") {
+                } else if (this.peek() === "<") {
                     this.consume();
                     this.addToken(YTokenType.BIT_SHIFT_LEFT);
                 } else {
@@ -93,10 +103,10 @@ export class YLexer {
                 }
                 break;
             case ">":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.GREATER_THAN_EQUAL_TO);
-                } else if (this.peek() == ">") {
+                } else if (this.peek() === ">") {
                     this.consume();
                     this.addToken(YTokenType.BIT_SHIFT_RIGHT);
                 } else {
@@ -104,7 +114,7 @@ export class YLexer {
                 }
                 break;
             case "!":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.NOT_EQUAL);
                 } else {
@@ -112,57 +122,63 @@ export class YLexer {
                 }
                 break;
             case "+":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.PLUS_ASSIGN);
-                } else if (this.peek() == "+") {
+                } else if (this.peek() === "+") {
                     this.consume();
                     this.addToken(YTokenType.INCREMENT);
-                } else
+                } else {
                     this.addToken(YTokenType.PLUS);
+                }
                 break;
             case "-":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.MINUS_ASSIGN);
-                } else if (this.peek() == "-") {
+                } else if (this.peek() === "-") {
                     this.consume();
                     this.addToken(YTokenType.DECREMENT);
-                } else
+                } else {
                     this.addToken(YTokenType.MINUS);
+                }
                 break;
             case "*":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.MULTIPLY_ASSIGN);
-                } else if (this.peek() == "*") {
+                } else if (this.peek() === "*") {
                     this.consume();
-                    if (this.peek() == "=") {
+                    if (this.peek() === "=") {
                         this.consume();
                         this.addToken(YTokenType.POW_ASSIGN);
-                    } else
+                    } else {
                         this.addToken(YTokenType.POWER);
-                } else
+                    }
+                } else {
                     this.addToken(YTokenType.MULTIPLY);
+                }
                 break;
-
             case "%":
-                if (this.peek() == "=") {
+                if (this.peek() === "=") {
                     this.consume();
                     this.addToken(YTokenType.MOD_ASSIGN);
-                } else
+                } else {
                     this.addToken(YTokenType.MODULO);
+                }
                 break;
             case "/":
                 switch (this.peek()) {
-                    case "/":// skipping a comment
+                    case "/":
                         this.consume();
                         while (!this.isEOF()) {
-                            if (this.peek() !== "\n")
+                            const next = this.peek();
+                            if (next !== "\n" && next !== "\r") {
                                 this.consume();
-                            else break;
+                            } else {
+                                break;
+                            }
                         }
-
                         this.addToken(YTokenType.COMMENT);
                         break;
                     case "=":
@@ -171,28 +187,25 @@ export class YLexer {
                         break;
                     default:
                         this.addToken(YTokenType.DIVIDE);
-
                 }
                 break;
             case "\"":
             case "'":
                 this.consume_string(c);
                 break;
-
             case " ":
             case "\t":
-                if (this.tokenise_whitespaces)
+                if (this.tokenise_whitespaces) {
                     this.addToken(YTokenType.WHITESPACE);
+                }
                 break;
             default:
                 this.reportError("Invalid token", c);
                 break;
         }
-
-
     }
 
-    isEOF() {
+    isEOF(): boolean {
         return this.next_read_index >= this.text.length;
     }
 
@@ -200,42 +213,42 @@ export class YLexer {
         return this.lineMap;
     }
 
-    private peek() {
+    private peek(): string {
         return this.isEOF() ? "" : this.text[this.next_read_index]!;
     }
 
-    private reportError(msg: string, token_value: string | null = null) {
+    private peekNext(): string {
+        return this.next_read_index + 1 >= this.text.length ? "" : this.text[this.next_read_index + 1]!;
+    }
 
-
+    private reportError(msg: string, token_value: string | null = null): void {
         const error: LexerError = {
             column: this.curr_col,
             line: this.curr_line,
             message: msg,
             source: token_value ? token_value : this.text.slice(this.start_read_index, this.next_read_index)
         };
-
         this.addToken(YTokenType.ERROR, error);
-
     }
 
     private consume(): string {
         const c = this.text[this.next_read_index]!;
-        // subtract 2, because I want the index before current index, that is twice before next index
         if (c === "\n") {
             this.curr_line++;
             this.curr_col = 0;
+        } else {
+            this.curr_col++;
         }
         this.next_read_index++;
         this.curr_read_index++;
-        this.curr_col++;
         return c;
     }
 
-    private addToken(type: YTokenType, obj: string | number | boolean | object | null = null) {
+    private addToken(type: YTokenType, obj: string | number | boolean | object | null = null): void {
         const lexeme = this.text.slice(this.start_read_index, this.next_read_index);
         this.tokens_list.push({
-            type: type,
-            lexeme: lexeme,
+            type,
+            lexeme,
             literal: obj,
             start: this.start_read_index,
             end: this.next_read_index
@@ -246,43 +259,43 @@ export class YLexer {
         let identifier = start_letter;
         while (!this.isEOF()) {
             const c = this.peek();
-            if ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c == "_") {
+            if ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === "_") {
                 identifier += c;
+                this.consume();
             } else {
                 break;
             }
-            this.consume();
         }
-        if (YKeywords.has(identifier)) {
-
-            switch (identifier) {
-                case "true":
+        const keywordType = YKeywords.get(identifier);
+        if (keywordType !== undefined) {
+            switch (keywordType) {
+                case YTokenType.TRUE:
                     this.addToken(YTokenType.TRUE, true);
                     break;
-                case "false":
+                case YTokenType.FALSE:
                     this.addToken(YTokenType.FALSE, false);
                     break;
-                case "null":
+                case YTokenType.NULL:
                     this.addToken(YTokenType.NULL, null);
                     break;
                 default:
-                    this.addToken(identifier as YTokenType, identifier);
+                    this.addToken(keywordType, identifier);
                     break;
             }
-
-        } else
+        } else {
             this.addToken(YTokenType.IDENTIFIER, identifier);
-
+        }
     }
 
     private consume_number(start_number: string): void {
         let has_decimal = false;
         let num_str = start_number;
-        let prev_char = "";
+        let prev_char = start_number;
         let invalid_underscore = false;
+
         while (!this.isEOF()) {
             const c = this.peek();
-            if ("0" <= c && c <= "9") {
+            if (c >= "0" && c <= "9") {
                 this.consume();
                 num_str += c;
                 prev_char = c;
@@ -292,9 +305,15 @@ export class YLexer {
                 }
                 this.consume();
                 prev_char = c;
-
             } else if (c === "." && !has_decimal) {
-                if (prev_char === "_" || this.peek() === "_") { // underscore around decimal are invalid
+                const afterDot = this.peekNext();
+                if (afterDot < "0" || afterDot > "9") {
+                    if (afterDot === "_") {
+                        invalid_underscore = true;
+                    }
+                    break;
+                }
+                if (prev_char === "_") {
                     invalid_underscore = true;
                 }
                 this.consume();
@@ -305,36 +324,43 @@ export class YLexer {
                 break;
             }
         }
-        if (prev_char === "_") // underscore at the end of a number is in valid
+
+        if (prev_char === "_") {
             invalid_underscore = true;
+        }
 
         if (invalid_underscore) {
             this.reportError("Invalid underscore placement in number");
+            return;
+        }
+
+        const value = has_decimal ? parseFloat(num_str) : parseInt(num_str, 10);
+        if (!Number.isFinite(value) || Number.isNaN(value)) {
+            this.reportError("Numeric overflow", num_str);
         } else {
-            const value = has_decimal ? parseFloat(num_str) : parseInt(num_str);
-            if (!Number.isFinite(value) || Number.isNaN(value))
-                this.reportError("Numeric overflow", num_str);
-            else
-                this.addToken(YTokenType.NUMBER, value);
+            this.addToken(YTokenType.NUMBER, value);
         }
     }
 
     private consume_string(start_symbol: "\"" | "'"): void {
         let str = "";
+        let closed = false;
+
         while (!this.isEOF()) {
             const c = this.consume();
-            if (c === start_symbol)
+            if (c === start_symbol) {
+                closed = true;
                 break;
-            if (c == "\n") {
-                this.reportError(`Invalid newline in single line string`, str);
+            }
+            if (c === "\n" || c === "\r") {
+                this.reportError("Invalid newline in single line string", str);
                 return;
             }
-            if (this.isEOF()) {
-                this.reportError(`Reached end of file after`, str);
-                return;
-            }
-
             if (c === "\\") {
+                if (this.isEOF()) {
+                    this.reportError("Unterminated escape sequence in string", str);
+                    return;
+                }
                 const next = this.consume();
                 switch (next) {
                     case "\"":
@@ -344,21 +370,31 @@ export class YLexer {
                         str += "'";
                         break;
                     case "n":
-                        str += "\n"; //appends newline
+                        str += "\n";
                         break;
                     case "t":
-                        str += "\t"; //appends tab
+                        str += "\t";
                         break;
                     case "r":
-                        str += "\r"; // appends carriage return
+                        str += "\r";
                         break;
                     case "\\":
-                        str += "\\"; // appends a backslash \
+                        str += "\\";
+                        break;
+                    default:
+                        str += next;
                         break;
                 }
-            } else
+            } else {
                 str += c;
+            }
         }
+
+        if (!closed) {
+            this.reportError("Unterminated string literal", str);
+            return;
+        }
+
         this.addToken(YTokenType.STRING, str);
     }
 }

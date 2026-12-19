@@ -8,11 +8,9 @@ export enum EnvironmentReturnCode {
     NotDefined,
 }
 
-
 export class YEnvironment {
     public parent?: YEnvironment;
     private variable_map = new Map<string, YMemPointer>();
-
 
     define(name: string, value: YNativeValueWrapper) {
         if (this.variable_map.has(name))
@@ -22,15 +20,16 @@ export class YEnvironment {
     }
 
     mutate(name: string, new_value: YNativeValueWrapper) {
-        const ptr = this.variable_map.get(name);
+        const ptr = this.get(name);
         if (ptr === undefined)
             return EnvironmentReturnCode.NotDefined;
-        ptr?.set(new_value);
+        ptr.set(new_value);
         return EnvironmentReturnCode.Success;
     }
 
-    get(name: string) {
-        return this.variable_map.get(name);
+    get(name: string): YMemPointer | undefined {
+        const ptr = this.variable_map.get(name);
+        if (ptr !== undefined) return ptr;
+        return this.parent?.get(name);
     }
-
 }

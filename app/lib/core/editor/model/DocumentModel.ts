@@ -56,7 +56,6 @@ export class DocumentModel {
 
     getLineByOffset(offset:number): string {
         const {start,end} = this.lineTable.getLineStartEndOffsetFromOffset(offset);
-        console.log("line offset:",start,end);
         return this.text.slice(start, end+1);
     }
 }

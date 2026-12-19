@@ -9,9 +9,9 @@ export const Easings = {
 
     easeInCubic: (t: number) => t ** 3,
     easeOutCubic: (t: number) => 1 - (1 - t) ** 3,
-    easeInOutCubic: (t: number) => t < 0.5 ? 4 * t ** 3 : 1 - (1 - t) ** 3,
+    easeInOutCubic: (t: number) => t < 0.5 ? 4 * t ** 3 : 1 - ((-2 * t + 2) ** 3) / 2,
 
     easeInQuad: (t: number) => t * t,
     easeOutQuad: (t: number) => 1 - (1 - t) ** 2,
-    easeInOutQuad: (t: number) => t < 0.5 ? 2 * t ** 2 : 1 - (1 - t) ** 2,
+    easeInOutQuad: (t: number) => t < 0.5 ? 2 * t ** 2 : 1 - ((-2 * t + 2) ** 2) / 2,
 };

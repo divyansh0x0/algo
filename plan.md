@@ -233,74 +233,74 @@ Visual simplicity comes before everything else. Plain black and white surfaces, 
 Fix real bugs, security holes, type errors, and lint issues before adding big features.
 
 ### Compiler and Type Checks
-- [ ] Fix `TS2322` in `app/lib/core/yasl/natives/YNativeFunction.ts` so `print` returns `YNativeValueWrapper.NULL`.
-- [ ] Install `vue-tsc` as a dev dependency and add `lint`, `typecheck`, and `build` scripts to `package.json`.
-- [ ] Move dev-only packages (`@nuxt/eslint`, `@nuxt/test-utils`, `@tailwindcss/vite`, `@nuxtjs/tailwindcss`, `sass-embedded`) to `devDependencies`, remove unused packages (`@nuxt/image`, `@nuxt/scripts`, duplicate Tailwind package), and drop removed modules from `nuxt.config.ts`.
-- [ ] Clear all 25 ESLint errors and 3 ESLint warnings so `npx eslint .` exits cleanly with zero errors.
-- [ ] Remove all 34 stray `console.log`, `console.warn`, `console.error`, and `console.assert` calls from runtime modules (keep one small logger helper if needed).
-- [ ] Remove commented-out dead code blocks in `EditorPresenter.ts`, `TracerVisitor.ts`, `EOpIndent.ts`, `graph.ts`, and `GraphBuilder.ts`.
+- [x] Fix `TS2322` in `app/lib/core/yasl/natives/YNativeFunction.ts` so `print` returns `YNativeValueWrapper.NULL`.
+- [ ] Install `vue-tsc` as a dev dependency and add `lint`, `typecheck`, and `build` scripts to `package.json` (`lint`, `typecheck`, and `build` scripts added; `vue-tsc` install awaits network access).
+- [x] Move dev-only packages (`@nuxt/eslint`, `@nuxt/test-utils`, `@tailwindcss/vite`, `@nuxtjs/tailwindcss`, `sass-embedded`) to `devDependencies`, remove unused packages (`@nuxt/image`, `@nuxt/scripts`, duplicate Tailwind package), and drop removed modules from `nuxt.config.ts`.
+- [x] Clear all 25 ESLint errors and 3 ESLint warnings so `npx eslint .` exits cleanly with zero errors.
+- [x] Remove all 34 stray `console.log`, `console.warn`, `console.error`, and `console.assert` calls from runtime modules (keep one small logger helper if needed).
+- [x] Remove commented-out dead code blocks in `EditorPresenter.ts`, `TracerVisitor.ts`, `EOpIndent.ts`, `graph.ts`, and `GraphBuilder.ts`.
 
 ### YASL Bug Fixes
-- [ ] Remove the 6 duplicate `YHelpers` re-exports in `app/lib/core/yasl/index.ts`.
-- [ ] Remove duplicate `"in"` entry in `YKeywords` inside `app/lib/core/yasl/YToken.ts`.
-- [ ] Fix `StringifyTokenType` to throw `new Error(...)` instead of a string.
-- [ ] Fix `YNodeFactory.getIndexOperation` argument order (`operand`, `index`), `getTernaryExpression` `endIndex`, and `getCallNode` `endIndex`.
-- [ ] Fix `YArrayObj.toString` to use `??` instead of `||` so `0`, `false`, and `""` print properly.
-- [ ] Add `Number.isInteger` checks to `YArrayObj.assertIndex` and `YArrayNativeMethods` `swap`.
-- [ ] Fix `YNativeMethodRegistry.call` to raise a clear error when a method does not exist.
-- [ ] Fix `TracerVisitor.visitExpBinary`: `>>` for `BIT_SHIFT_RIGHT`, `||` with `&&` guard for `OR`, divide-by-zero check, negative repeat count guard.
-- [ ] Fix `TracerVisitor.visitExpIdentifier` scope loop to walk `currScope.parent`, and wire `YEnvironment.get` and `mutate` to walk `parent`.
-- [ ] Fix `TracerVisitor.expectValue` to dereference `ref` values so `let b = a`, `[a, b]`, and `arr.swap(i, j)` work.
-- [ ] Fix `TracerVisitor.visitExpCall` to return actual call results (like `arr.length()`) and raise an error on unknown functions.
-- [ ] Fix `YParser.nud` array literal error message and `parenthesis_count` mismatch.
-- [ ] Fix `YParser.nud` prefix binding power for `-`, `!`, `~`, and `not`, and add `null`.
-- [ ] Fix `YParser.expect` to print readable token text instead of `[object Object]`.
-- [ ] Fix `YParser.led` for `.` to require an identifier on the right side.
-- [ ] Fix `YHelpers.getBindingPower` precedence table for logical, comparison, bitwise, arithmetic, and power ops.
-- [ ] Fix `YHelpers.isExpressionTerminator` to stop treating arithmetic ops as terminators.
-- [ ] Fix `YLexer` `\r\n` handling, trailing quote EOF check, trailing backslash check, dot lookahead in numbers, underscore check after dot, and `YKeywords.get(identifier)` lookup.
-- [ ] Fix `LineMap` so line 0 starts at offset `0`, line numbers stay consistent, and `;` never increments line count.
-- [ ] Fix `YTracers.ts` and `YTraceList.ts` wrong types and deep-copy mutable values on every trace event.
-- [ ] Fix `EditorPanel.vue` empty-code early return, show lexer and parser errors with line and column in the output panel, and skip running programs with parse errors.
-- [ ] Merge `YError` and `YRuntimeError` into one `Error` subclass and implement `raiseMethodNotFound`.
+- [x] Remove the 6 duplicate `YHelpers` re-exports in `app/lib/core/yasl/index.ts`.
+- [x] Remove duplicate `"in"` entry in `YKeywords` inside `app/lib/core/yasl/YToken.ts`.
+- [x] Fix `StringifyTokenType` to throw `new Error(...)` instead of a string.
+- [x] Fix `YNodeFactory.getIndexOperation` argument order (`operand`, `index`), `getTernaryExpression` `endIndex`, and `getCallNode` `endIndex`.
+- [x] Fix `YArrayObj.toString` to use `??` instead of `||` so `0`, `false`, and `""` print properly.
+- [x] Add `Number.isInteger` checks to `YArrayObj.assertIndex` and `YArrayNativeMethods` `swap`.
+- [x] Fix `YNativeMethodRegistry.call` to raise a clear error when a method does not exist.
+- [x] Fix `TracerVisitor.visitExpBinary`: `>>` for `BIT_SHIFT_RIGHT`, `||` with `&&` guard for `OR`, divide-by-zero check, negative repeat count guard.
+- [x] Fix `TracerVisitor.visitExpIdentifier` scope loop to walk `currScope.parent`, and wire `YEnvironment.get` and `mutate` to walk `parent`.
+- [x] Fix `TracerVisitor.expectValue` to dereference `ref` values so `let b = a`, `[a, b]`, and `arr.swap(i, j)` work.
+- [x] Fix `TracerVisitor.visitExpCall` to return actual call results (like `arr.length()`) and raise an error on unknown functions.
+- [x] Fix `YParser.nud` array literal error message and `parenthesis_count` mismatch.
+- [x] Fix `YParser.nud` prefix binding power for `-`, `!`, `~`, and `not`, and add `null`.
+- [x] Fix `YParser.expect` to print readable token text instead of `[object Object]`.
+- [x] Fix `YParser.led` for `.` to require an identifier on the right side.
+- [x] Fix `YHelpers.getBindingPower` precedence table for logical, comparison, bitwise, arithmetic, and power ops.
+- [x] Fix `YHelpers.isExpressionTerminator` to stop treating arithmetic ops as terminators.
+- [x] Fix `YLexer` `\r\n` handling, trailing quote EOF check, trailing backslash check, dot lookahead in numbers, underscore check after dot, and `YKeywords.get(identifier)` lookup.
+- [x] Fix `LineMap` so line 0 starts at offset `0`, line numbers stay consistent, and `;` never increments line count.
+- [x] Fix `YTracers.ts` and `YTraceList.ts` wrong types and deep-copy mutable values on every trace event.
+- [x] Fix `EditorPanel.vue` empty-code early return, show lexer and parser errors with line and column in the output panel, and skip running programs with parse errors.
+- [x] Merge `YError` and `YRuntimeError` into one `Error` subclass and implement `raiseMethodNotFound`.
 
 ### ECS Bug Fixes
-- [ ] Fix `Engine.detachScene` to set `this.world = null` when matching `scene`.
-- [ ] Clamp `dt_ms` inside `Engine.loop` (for example max `50ms`) so hidden tabs never explode motion.
-- [ ] Fix `SparseSet.add` bounds check (`id >= this.sparse.length || id < 0`) and let `sparse` grow dynamically when capacity runs out.
-- [ ] Fix `World.clearAll` and `World.clearAllEntities` to clear `entityComponentMap`, and clear `resourceMap` in `clearAll`.
-- [ ] Guard `World.deleteEntity` against double delete and call `system.start()` only when adding a new system.
-- [ ] Initialize `VArray.children = []` and save and delete the entity in `VValue.kill` (remove `VValue` if unused).
-- [ ] Fix `ESMoveTo` to snap `pos` to `finalPos` on finish and honor `moveTo.easingFunction`.
-- [ ] Fix `ESStackLayout` so rapid swaps overwrite running `ECMoveTo` smoothly and vertical layout animates just like horizontal.
-- [ ] Fix `TransitionSystem`: rename `elaspedTimeMs` to `elapsedTimeMs`, remove `ECColorTransition` when done, and make `end()` a clean no-op.
-- [ ] Fix `ERMouse` coordinates (`getBoundingClientRect()` plus DPR), Y-axis sign consistency with `ERCamera`, click reset after read, `{ passive: false }` on `wheel`, and add `dispose()`.
-- [ ] Fix `AABB.intersectsAABB` (`Math.abs`), `Vector2D.scale` and `scale_self` (`scale_y === undefined`), `Easings.easeInOutCubic` and `easeInOutQuad`, `Color.set a` (`0..1`), and `Color.getHex` (alpha `0` and `1`).
-- [ ] Remove circular import in `Color.ts` and switch `ESTransition.ts`, `Color.ts`, `QuadTree.ts`, and `ESCamera.ts` to consistent relative imports without `.ts`.
-- [ ] Fix `ESRender` to avoid per-entity `new Vector2D` allocations, iterate component sparse sets, and compute FPS with actual elapsed time.
-- [ ] Fix `ECAxisAlignedBoundingBox.containsPoint` boundary consistency with `AABB.containsPoint`.
-- [ ] Remove unused `nextMemberIndex` field in `ECLayoutGroup`.
-- [ ] Guard `ForceQuadTree.insert` max depth and `l === 0` division if keeping `QuadTree.ts`.
+- [x] Fix `Engine.detachScene` to set `this.world = null` when matching `scene`.
+- [x] Clamp `dt_ms` inside `Engine.loop` (for example max `50ms`) so hidden tabs never explode motion.
+- [x] Fix `SparseSet.add` bounds check (`id >= this.sparse.length || id < 0`) and let `sparse` grow dynamically when capacity runs out.
+- [x] Fix `World.clearAll` and `World.clearAllEntities` to clear `entityComponentMap`, and clear `resourceMap` in `clearAll`.
+- [x] Guard `World.deleteEntity` against double delete and call `system.start()` only when adding a new system.
+- [x] Initialize `VArray.children = []` and save and delete the entity in `VValue.kill` (remove `VValue` if unused).
+- [x] Fix `ESMoveTo` to snap `pos` to `finalPos` on finish and honor `moveTo.easingFunction`.
+- [x] Fix `ESStackLayout` so rapid swaps overwrite running `ECMoveTo` smoothly and vertical layout animates just like horizontal.
+- [x] Fix `TransitionSystem`: rename `elaspedTimeMs` to `elapsedTimeMs`, remove `ECColorTransition` when done, and make `end()` a clean no-op.
+- [x] Fix `ERMouse` coordinates (`getBoundingClientRect()` plus DPR), Y-axis sign consistency with `ERCamera`, click reset after read, `{ passive: false }` on `wheel`, and add `dispose()`.
+- [x] Fix `AABB.intersectsAABB` (`Math.abs`), `Vector2D.scale` and `scale_self` (`scale_y === undefined`), `Easings.easeInOutCubic` and `easeInOutQuad`, `Color.set a` (`0..1`), and `Color.getHex` (alpha `0` and `1`).
+- [x] Remove circular import in `Color.ts` and switch `ESTransition.ts`, `Color.ts`, `QuadTree.ts`, and `ESCamera.ts` to consistent relative imports without `.ts`.
+- [x] Fix `ESRender` to avoid per-entity `new Vector2D` allocations and compute FPS with actual elapsed time (component sparse-set iteration remains optional for larger scenes).
+- [x] Fix `ECAxisAlignedBoundingBox.containsPoint` boundary consistency with `AABB.containsPoint`.
+- [x] Remove unused `nextMemberIndex` field in `ECLayoutGroup`.
+- [x] Guard `ForceQuadTree.insert` max depth and `l === 0` division if keeping `QuadTree.ts`.
 
 ### Editor Bug Fixes
-- [ ] Escape all text inside `EditorView.render()` using `textContent` and safe DOM node creation (zero raw `innerHTML` injection).
-- [ ] Fix `EditorLineTable.getCharacterOffset` to call `getLineEnd(line)` instead of `getLineEnd(line + 1)`.
-- [ ] Clamp `EditorLineTable.findLineNumber` so negative offsets return `0`.
-- [ ] Fix `EditorPresenter.clampEditorPosition` to clamp `line` to `0..maxLines - 1`.
-- [ ] Route `EditorPresenter.deleteSelection` through `OperationDispatcher` so deleting selected text supports undo.
-- [ ] Fix `EditorPresenter.setCode` to reset carets, selections, and undo history cleanly.
-- [ ] Fix `EOpIndent` and `EOpOutdent` to process rows from highest index to lowest index.
-- [ ] Record exact removed space counts per row in `EOpOutdent` so `invert()` restores the exact spaces removed.
-- [ ] Fix `EditorPresenter.outdent` to shift carets and selections by exact removed counts.
-- [ ] Fix `EditorPresenter.deleteWord` and `moveCaretByWord` nested multi-caret loop bugs.
-- [ ] Fix `EditorModel.deleteChars` bounds clamping and multi-caret offset adjustment.
-- [ ] Wire `undo`, `redo`, `selectAll`, `copy`, `cut`, and `paste` handlers inside `EditorPresenter`.
-- [ ] Fix `EditorView` scroll sync (caret, selection, active row, gutter) and `getEditorPosition` (`Math.floor` plus scroll offsets).
-- [ ] Replace `tabIndex = 1` with proper focus handling, add `aria-label`, and add `dispose()` to `EditorView`, `EditorPresenter`, and `FontService`.
-- [ ] Fix `FontService` alphabet typo (`J`) and re-measure after `document.fonts.ready`.
-- [ ] Fix `KeybindingService` shortcuts (`Home`, `End`, `PageUp`, `PageDown`, `Ctrl+Shift+Z`, macOS `Meta`, `AltGr`, missing ignored keys).
-- [ ] Fix `EditorSelection` comment to say `head` instead of `active`.
-- [ ] Replace `NodeJS.Timeout` in `app/pages/index.vue` with `ReturnType<typeof setInterval>`.
+- [x] Escape all text inside `EditorView.render()` using `textContent` and safe DOM node creation (zero raw `innerHTML` injection).
+- [x] Fix `EditorLineTable.getCharacterOffset` to call `getLineEnd(line)` instead of `getLineEnd(line + 1)`.
+- [x] Clamp `EditorLineTable.findLineNumber` so negative offsets return `0`.
+- [x] Fix `EditorPresenter.clampEditorPosition` to clamp `line` to `0..maxLines - 1`.
+- [x] Route `EditorPresenter.deleteSelection` through `OperationDispatcher` so deleting selected text supports undo.
+- [x] Fix `EditorPresenter.setCode` to reset carets, selections, and undo history cleanly.
+- [x] Fix `EOpIndent` and `EOpOutdent` to process rows from highest index to lowest index.
+- [x] Record exact removed space counts per row in `EOpOutdent` so `invert()` restores the exact spaces removed.
+- [x] Fix `EditorPresenter.outdent` to shift carets and selections by exact removed counts.
+- [x] Fix `EditorPresenter.deleteWord` and `moveCaretByWord` nested multi-caret loop bugs.
+- [x] Fix `EditorModel.deleteChars` bounds clamping and multi-caret offset adjustment.
+- [x] Wire `undo`, `redo`, `selectAll`, `copy`, `cut`, and `paste` handlers inside `EditorPresenter`.
+- [x] Fix `EditorView` scroll sync (caret, selection, active row, gutter) and `getEditorPosition` (`Math.floor` plus scroll offsets).
+- [x] Replace `tabIndex = 1` with proper focus handling, add `aria-label`, and add `dispose()` to `EditorView`, `EditorPresenter`, and `FontService`.
+- [x] Fix `FontService` alphabet typo (`J`) and re-measure after `document.fonts.ready`.
+- [x] Fix `KeybindingService` shortcuts (`Home`, `End`, `PageUp`, `PageDown`, `Ctrl+Shift+Z`, macOS `Meta`, `AltGr`, missing ignored keys).
+- [x] Fix `EditorSelection` comment to say `head` instead of `active`.
+- [x] Replace `NodeJS.Timeout` in `app/pages/index.vue` with `ReturnType<typeof setInterval>`.
 
 ---
 

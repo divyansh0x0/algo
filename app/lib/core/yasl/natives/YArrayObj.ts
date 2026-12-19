@@ -33,7 +33,7 @@ export class YArrayObj {
     }
 
     private assertIndex(index: number): void {
-        if (index < 0 || index >= this.internal.length) {
+        if (!Number.isInteger(index) || index < 0 || index >= this.internal.length) {
             throw new Error(`Index ${index} out of bounds`);
         }
     }
@@ -42,7 +42,8 @@ export class YArrayObj {
         let str = "";
         for (let i = 0; i < this.internal.length; i++){
             const valueWrapper = this.internal[i];
-            str +=  (valueWrapper?.value || "null").toString();
+            const val = valueWrapper?.value ?? "null";
+            str += val.toString();
             if(i < this.internal.length - 1){
                 str += ", ";
             }

@@ -1,5 +1,5 @@
 //Axis Aligned Bounding Box
-import { Size } from "~/lib/core/engine/utils/Size";
+import { Size } from "./Size";
 import { AABB } from "./AABB";
 import { Vector2D } from "./Vector2D";
 function circleIntersectsAABB(circle_center: Vector2D, radius: number, aabb: AABB) {
@@ -40,6 +40,7 @@ export class QuadTreeNode {
 export class ForceQuadTree {
 
     static ACCURACY = 0.9;
+    static MAX_DEPTH = 16;
     static FULL_ACCURACY_AREA = new Size(100, 100);
     static FULL_ACCURACY_CIRCLE_RADIUS = 100;
     COM: Vector2D | undefined;
@@ -84,10 +85,18 @@ export class ForceQuadTree {
         return this.boundary.containsPoint(pos);
     }
 
-    insert(node: QuadTreeNode) {
+    insert(node: QuadTreeNode, depth = 0): boolean {
         // Skip object outside this quadtree
         if (!this.boundary.containsPoint(node.point)) {
             return false;
+        }
+
+        // Stop subdividing past max depth to avoid infinite recursion on identical positions
+        if (depth >= ForceQuadTree.MAX_DEPTH) {
+            this.node = node;
+            this.COM = node.point.copy();
+            this.mass = node.mass;
+            return true;
         }
 
         // If the tree has not been filled and has no subdivisions then store it in the tree
@@ -105,7 +114,7 @@ export class ForceQuadTree {
         let old_node_reinserted = false;
         //add old node (if any) to any new subtree which can store it;
         for (const region of this.regions) {
-            if (!old_node_reinserted && this.node && region.insert(this.node)) {
+            if (!old_node_reinserted && this.node && region.insert(this.node, depth + 1)) {
                 old_node_reinserted = true;
                 this.node = undefined;
             }
@@ -114,7 +123,7 @@ export class ForceQuadTree {
         //Add the new node to the subtree
         let new_node_inserted = false;
         for (const region of this.regions) {
-            if (region.insert(node)) {
+            if (region.insert(node, depth + 1)) {
                 new_node_inserted = true;
                 break;
             }
@@ -160,7 +169,6 @@ export class ForceQuadTree {
         }
 
         total_force.add_self(this.getForceDueToRegions(quad_tree_node, force_func, nearby_nodes));
-        // //console.log(total_force);
         return total_force;
     }
 
@@ -172,7 +180,8 @@ export class ForceQuadTree {
 
             const dx = region.COM.x - quad_tree_node.point.x;
             const dy = region.COM.y - quad_tree_node.point.y;
-            let l = dx * dx + dy * dy;
+            const l = dx * dx + dy * dy;
+            if (l < 1e-12) continue;
 
             // Apply Barnes-Hut approximation
             const region_size = region.boundary.half_dimension.width;

@@ -35,8 +35,8 @@ export class AABB {
     }
 
     intersectsAABB(other: AABB): boolean {
-        return this.center.x - other.center.x <= this.half_dimension.width + other.half_dimension.width
-            && this.center.y - other.center.y <= this.half_dimension.height + other.half_dimension.height;
+        return Math.abs(this.center.x - other.center.x) <= this.half_dimension.width + other.half_dimension.width
+            && Math.abs(this.center.y - other.center.y) <= this.half_dimension.height + other.half_dimension.height;
     }
 
     toString() {

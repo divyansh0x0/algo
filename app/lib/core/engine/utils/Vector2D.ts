@@ -92,9 +92,8 @@ export class Vector2D {
      * @returns {Vector2D}
      */
     scale(scale: number, scale_y?: number) {
-        if (!scale_y)
-            scale_y = scale;
-        return new Vector2D(this.x * scale, this.y * scale_y);
+        const yFactor = scale_y === undefined ? scale : scale_y;
+        return new Vector2D(this.x * scale, this.y * yFactor);
     }
 
     /**
@@ -104,10 +103,9 @@ export class Vector2D {
      * @returns {Vector2D}
      */
     scale_self(scale: number, scale_y?: number): this {
-        if (!scale_y)
-            scale_y = scale;
+        const yFactor = scale_y === undefined ? scale : scale_y;
         this.x *= scale;
-        this.y *= scale_y;
+        this.y *= yFactor;
         return this;
     }
 

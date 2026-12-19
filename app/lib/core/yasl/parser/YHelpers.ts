@@ -18,9 +18,8 @@ export function parseTypeToken(token: YToken): YValueType | null {
     }
 }
 
-export function isOperator(token: YToken) {
-    if (!token)
-        return false;
+export function isOperator(token: YToken): boolean {
+    if (!token) return false;
     switch (token.type) {
         case YTokenType.LPAREN:
         case YTokenType.LBRACKET:
@@ -31,6 +30,19 @@ export function isOperator(token: YToken) {
         case YTokenType.PLUS:
         case YTokenType.MINUS:
         case YTokenType.POWER:
+        case YTokenType.EQUAL_EQUAL:
+        case YTokenType.NOT_EQUAL:
+        case YTokenType.LESS_THAN:
+        case YTokenType.GREATER_THAN:
+        case YTokenType.LESS_THAN_EQUAL_TO:
+        case YTokenType.GREATER_THAN_EQUAL_TO:
+        case YTokenType.BIT_AND:
+        case YTokenType.BIT_OR:
+        case YTokenType.BIT_XOR:
+        case YTokenType.BIT_SHIFT_LEFT:
+        case YTokenType.BIT_SHIFT_RIGHT:
+        case YTokenType.AND:
+        case YTokenType.OR:
         case YTokenType.INLINE_ASSIGN:
         case YTokenType.DECREMENT:
         case YTokenType.INCREMENT:
@@ -40,33 +52,51 @@ export function isOperator(token: YToken) {
     }
 }
 
-export function getBindingPower(token_type: YTokenType): [ number, number ] | null {
-    //right associative has lower right power while left associative has lower left power
+export const PREFIX_BINDING_POWER = 70;
+
+export function getBindingPower(token_type: YTokenType): [number, number] | null {
+    // right associative has lower right power while left associative has higher right power
     switch (token_type) {
         case YTokenType.DOT:
-            return [ 100, 101 ];
-
+            return [100, 101];
         case YTokenType.LPAREN:
         case YTokenType.LBRACKET:
-            return [ 90, 91 ];
-        case YTokenType.AND:
-        case YTokenType.OR:
-            return [ 80, 81 ];
+            return [90, 91];
         case YTokenType.INCREMENT:
         case YTokenType.DECREMENT:
-            return [ 80, -1 ];
+            return [80, -1];
         case YTokenType.POWER:
-            return [ 30, 29 ];
+            return [60, 59];
         case YTokenType.MULTIPLY:
         case YTokenType.MODULO:
         case YTokenType.DIVIDE:
-            return [ 20, 21 ];
+            return [50, 51];
         case YTokenType.MINUS:
         case YTokenType.PLUS:
-            return [ 10, 11 ];
+            return [40, 41];
+        case YTokenType.BIT_SHIFT_LEFT:
+        case YTokenType.BIT_SHIFT_RIGHT:
+            return [35, 36];
+        case YTokenType.LESS_THAN:
+        case YTokenType.GREATER_THAN:
+        case YTokenType.LESS_THAN_EQUAL_TO:
+        case YTokenType.GREATER_THAN_EQUAL_TO:
+            return [30, 31];
+        case YTokenType.EQUAL_EQUAL:
+        case YTokenType.NOT_EQUAL:
+            return [25, 26];
+        case YTokenType.BIT_AND:
+            return [20, 21];
+        case YTokenType.BIT_XOR:
+            return [18, 19];
+        case YTokenType.BIT_OR:
+            return [16, 17];
+        case YTokenType.AND:
+            return [12, 13];
+        case YTokenType.OR:
+            return [10, 11];
         case YTokenType.INLINE_ASSIGN:
-            return [ 1, 0 ];
-
+            return [2, 1];
         default:
             return null;
     }
@@ -88,28 +118,19 @@ export function isAssignmentOperator(type: YTokenType): boolean {
 }
 
 export function isPostfixOperator(type: YTokenType): boolean {
-    switch (type) {
-        case YTokenType.INCREMENT:
-        case YTokenType.DECREMENT:
-            return true;
-        default:
-            return false;
-
-    }
+    return type === YTokenType.INCREMENT || type === YTokenType.DECREMENT;
 }
 
 export function isExpressionTerminator(type: YTokenType): boolean {
     switch (type) {
         case YTokenType.STATEMENT_END:
-        case YTokenType.MODULO:
-        case YTokenType.MULTIPLY:
-        case YTokenType.DIVIDE:
-        case YTokenType.PLUS:
-        case YTokenType.MINUS:
-        case YTokenType.POWER:
+        case YTokenType.RPAREN:
+        case YTokenType.RBRACKET:
+        case YTokenType.RBRACE:
+        case YTokenType.COMMA:
+        case YTokenType.COLON:
             return true;
         default:
             return false;
-
     }
 }
