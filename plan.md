@@ -11,6 +11,7 @@ Plain, simple language goes in every doc and reply. Keep code small, clear, and 
 - Start with minimal black and white screens plus one accent color.
 - Drop borders, shadows, glows, blinking text, and noisy overlays.
 - Stick to two simple fonts: one monospace font for the IDE and one other font for the rest of the UI.
+- Leave line spacing (`line-height`) and character spacing (`letter-spacing`) untouched unless the user asks to change them.
 - Show only the marks on the canvas that help eyes tell items apart: contrast, size, space, position, motion, and short labels.
 - Follow the existing structure inside ECS, YASL, and Editor.
 - Ask the user how to structure anything outside ECS, YASL, and Editor before coding it.
@@ -424,7 +425,7 @@ Ask the user how to structure the Settings feature first because it sits outside
 - [ ] Save and rename custom user theme presets locally.
 
 ### Editor and Visualizer Options
-- [ ] Text editing controls: IDE monospace font choice, UI font choice, font size, line height, tab size, line numbers toggle, active line highlight toggle, whitespace dots toggle, word wrap toggle.
+- [ ] Text editing controls: IDE monospace font choice, UI font choice, font size, tab size, line numbers toggle, active line highlight toggle, whitespace dots toggle, word wrap toggle. Keep line spacing and character spacing untouched.
 - [ ] Visualizer controls: animation speed, reduced motion toggle, show array indices toggle, optional debug HUD (FPS and camera coords off by default).
 - [ ] Keybinding editor: view every shortcut, rebind keys, detect conflicts, switch presets (Default, VS Code, Vim basics later).
 - [ ] Syntax style selector (connects to Phase 8) and target language selector (connects to Phase 9).

@@ -102,6 +102,7 @@ Uses **MVP** with **character offsets**:
 - Keep every screen minimal: plain black and white with one accent color.
 - No borders, no drop shadows, no glows, no blinking animations, and no techy clutter.
 - Use just two simple fonts: one monospace font for the IDE and one other font for the rest of the UI.
+- Do not change line spacing (`line-height`) and character spacing (`letter-spacing`) anywhere unless the user asks for it directly.
 - On the `<canvas>`, render only the minimum marks needed for eyes to tell items apart: contrast, size, space, motion, and short labels.
 
 ### Writing Style
