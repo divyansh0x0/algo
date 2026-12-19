@@ -6,6 +6,16 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-20 — Phase 1 Design Tokens and Theme Reset
+- Replaced `app/assets/css/theme.css` with minimal light and dark black-and-white tokens, one `--accent` variable, two font variables (`--font-sans` set to `Noto Sans` and `--font-mono` set to `JetBrains Mono`), and short transitions turned off under `prefers-reduced-motion: reduce`. Removed pixel border width, drop shadow, and `--debug-color` variables.
+- Set explicit stylesheet load order in `nuxt.config.ts` (`theme.css`, `default.css`, `code.css`), removed `fs.readdirSync`, and deleted empty `app/assets/css/main.css`.
+- Replaced `app/assets/css/default.css` to drop the global margin, padding, and border reset, remove `position: absolute; width: 100vw;` on `body`, simplify scrollbars with `scrollbar-width` and `scrollbar-color`, add short color transitions, and respect `prefers-reduced-motion: reduce`.
+- Cleaned `app/assets/css/code.css`: fixed the `"JetBrains \Mono"` typo to use `var(--font-mono)`, switched to high-contrast light and dark syntax colors, added `.number` and `.error` token styles, made light-mode whitespace dots visible, changed `.yl-text-layer` to `overflow: auto`, set `opacity: 0` on `.yl-editor-input-detector`, removed unused `--yasl-*` variables, and removed caret blinking.
+- Updated `app/lib/core/engine/theme/ThemeManager.ts` to guard `document` and `window` with `typeof`, initialize `currentTheme` safely, detach stale `matchMedia` listeners, and add `subscribe` and `unsubscribe` callbacks.
+- Updated `app/lib/core/engine/theme/ThemeStyle.ts` to use neutral black, white, gray, and one accent color for canvas light and dark themes.
+- Unified theme state across `app/composables/useThemeManager.ts`, `app/app.vue`, and `app/components/layout/AppHeader.vue`: shared state via `useState`, validated and saved all modes including `ThemeMode.AUTO` inside `try/catch`, removed `$colorMode.value` and forced `AUTO` on load, and fixed toggling from `AUTO` to flip the active theme.
+- Checked off Phase 1 subsection 1 in `plan.md`. Verified zero lint errors on touched files with ESLint and zero new TypeScript errors with `tsc` (only the pre-existing `YNativeFunction.ts:6` error remains).
+
 ## 2026-12-20 — Detailed Roadmap and Agent Rules
 - Added `plan.md` at the repo root listing verified bugs across YASL, ECS, Editor, UI, security, config, and docs, plus a phased checkbox roadmap starting with minimal black and white UI first, the two-font rule (one monospace font for the IDE, one other font for the rest of the UI), and keeping line spacing and character spacing untouched.
 - Updated `AGENTS.md` to enforce checking off `plan.md` boxes, asking approval before adding large features to `plan.md`, asking how to design features outside ECS, YASL, and Editor, minimal borderless UI rules, the two-font rule, untouched line and character spacing, and plain-English writing rules.

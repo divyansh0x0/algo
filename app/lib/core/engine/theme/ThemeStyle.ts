@@ -1,7 +1,5 @@
 import { Color } from "../utils";
 
-
-
 export type ThemeStyle = {
     primary: Color;
     secondary: Color;
@@ -10,27 +8,27 @@ export type ThemeStyle = {
     textPrimary: Color;
     textSecondary: Color;
     border: Color;
-    grid:Color;
+    grid: Color;
 };
 
 export const DefaultLightTheme: ThemeStyle = {
-    primary: new Color("#4f46e5"),
-    secondary: new Color("#10b981"),
+    primary: new Color("#2563eb"),
+    secondary: new Color("#525252"),
     background: new Color("#ffffff"),
     surface: new Color("#f5f5f5"),
-    textPrimary: new Color("#000000"),
-    textSecondary: new Color("#555555"),
-    border: new Color("#dddddd"),
-    grid: new Color("#e9e9e9")
+    textPrimary: new Color("#0a0a0a"),
+    textSecondary: new Color("#525252"),
+    border: new Color("#e5e5e5"),
+    grid: new Color("#ebebeb")
 };
 
 export const DefaultDarkTheme: ThemeStyle = {
-    primary: new Color("#6366f1"),
-    secondary: new Color("#34d399"),
-    background: new Color("#0f172a"),
-    surface: new Color("#1e293b"),
-    textPrimary: new Color("#ffffff"),
-    textSecondary: new Color("#cbd5f5"),
-    border: new Color("#334155"),
-    grid: new Color("#181a23")
+    primary: new Color("#60a5fa"),
+    secondary: new Color("#a3a3a3"),
+    background: new Color("#0a0a0a"),
+    surface: new Color("#141414"),
+    textPrimary: new Color("#f5f5f5"),
+    textSecondary: new Color("#a3a3a3"),
+    border: new Color("#2a2a2a"),
+    grid: new Color("#1f1f1f")
 };

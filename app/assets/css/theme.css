@@ -1,12 +1,8 @@
 :root {
-    --color-accent: #6471e3;
-    /* Blue 800 */
-    --debug-color: #f00;
+    --font-sans: 'Noto Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-family: var(--font-sans);
 
-    /* Base Font */
-    --font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-
-    /* Spacing: Modern clean scaling */
     --spacing-xs: 4px;
     --spacing-sm: 8px;
     --spacing-md: 16px;
@@ -17,113 +13,84 @@
     --padding-md: 16px;
     --padding-lg: 24px;
 
-    /* Pixel UI Specific Borders & Shadows */
-    --border-radius: 0px;
-    /* Sharp corners */
-    --border-radius-sm: 0px;
-    --border-radius-md: 0px;
-    --border-radius-lg: 0px;
-    --border-radius-circle: 0;
-    /* No circles in pixel UI, maybe small cut corners later if needed, but strict pixel relies on squares */
-
-    /* Strict border styling for pixel look */
-    --border-width-sm: 2px;
-    --border-width-md: 4px;
-
-    --transition-speed: 0s;
-    /* No smooth transitions for that chucky retro feel */
+    --transition-speed: 150ms;
+    --transition-ease: ease;
 }
 
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --color-background: #0f0f13;
 
-    /* High contrast pixel colors */
-    --color-surface: #1e1e24;
-    --color-surface-hover: #2a2a35;
-    --color-surface-active: #363645;
+    --accent: #60a5fa;
+    --accent-hover: #93c5fd;
+    --accent-active: #3b82f6;
+    --on-accent: #0a0a0a;
 
-    --color-primary: #8a96ff;
-    --color-primary-hover: #a5afff;
-    --color-primary-active: #707df0;
-    --color-on-primary: #050510;
+    --color-background: #0a0a0a;
+    --color-surface: #141414;
+    --color-surface-hover: #1f1f1f;
+    --color-surface-active: #2a2a2a;
 
-    --color-secondary: #00d2d3;
-    --color-on-secondary: #000000;
+    --color-primary: var(--accent);
+    --color-primary-hover: var(--accent-hover);
+    --color-primary-active: var(--accent-active);
+    --color-on-primary: var(--on-accent);
 
-    --color-error: #ff6b6b;
-    --color-on-error: #500000;
+    --color-error: #f87171;
+    --color-on-error: #0a0a0a;
 
-    --color-on-background: #e0e0e0;
-    --color-on-surface: #e0e0e0;
-    --color-on-surface-variant: #a0a0b0;
+    --color-on-background: #f5f5f5;
+    --color-on-surface: #f5f5f5;
+    --color-on-surface-variant: #a3a3a3;
 
-    /* Borders and Shadows */
-    --color-border: #404050;
-    --color-border-primary: #8a96ff;
+    --color-border: #2a2a2a;
 
-    --color-shadow: #000000;
-    --shadow-pixel-sm: 2px 2px 0px 0px var(--color-shadow);
-    --shadow-pixel-md: 4px 4px 0px 0px var(--color-shadow);
-    --shadow-pixel-inset: inset 4px 4px 0px 0px rgba(0, 0, 0, 0.5);
+    --color-surface-container-lowest: #0a0a0a;
+    --color-surface-container-low: #101010;
+    --color-surface-container: #141414;
+    --color-surface-container-high: #1a1a1a;
+    --color-surface-container-highest: #222222;
 
-    --border-pixel: var(--border-width-sm) solid var(--color-border);
-    --border-pixel-primary: var(--border-width-sm) solid var(--color-primary);
-
-    /* Original surface container variables redefined for pixel UI compatibility */
-    --color-surface-container-lowest: #0a0a0d;
-    --color-surface-container-low: #14141a;
-    --color-surface-container: #1e1e24;
-    --color-surface-container-high: #282830;
-    --color-surface-container-highest: #32323c;
-
-    --canvas-bg-default-color: #0f0f13;
+    --canvas-bg-default-color: #0a0a0a;
 }
 
 :root[data-theme="light"] {
     color-scheme: light;
-    --color-background: #f4f4f8;
 
-    /* High contrast pixel colors */
-    --color-surface: #ffffff;
-    --color-surface-hover: #e8e8f0;
-    --color-surface-active: #d0d0e0;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-active: #1e40af;
+    --on-accent: #ffffff;
 
-    --color-primary: #4a5cf6;
-    --color-primary-hover: #6070ff;
-    --color-primary-active: #3a4ad0;
-    --color-on-primary: #ffffff;
+    --color-background: #ffffff;
+    --color-surface: #f5f5f5;
+    --color-surface-hover: #ebebeb;
+    --color-surface-active: #e0e0e0;
 
-    --color-secondary: #01a3a4;
-    --color-on-secondary: #ffffff;
+    --color-primary: var(--accent);
+    --color-primary-hover: var(--accent-hover);
+    --color-primary-active: var(--accent-active);
+    --color-on-primary: var(--on-accent);
 
-    --color-error: #ee5253;
+    --color-error: #dc2626;
     --color-on-error: #ffffff;
 
-    --color-on-background: #101015;
-    --color-on-surface: #101015;
-    --color-on-surface-variant: #505060;
+    --color-on-background: #0a0a0a;
+    --color-on-surface: #0a0a0a;
+    --color-on-surface-variant: #525252;
 
-    /* Borders and Shadows */
-    --color-border: #202025;
-    /* Very dark border for light mode contrast */
-    --color-border-primary: #101560;
-    /* Darker primary for border */
+    --color-border: #e5e5e5;
 
-    --color-shadow: #101015;
-    --shadow-pixel-sm: 2px 2px 0px 0px var(--color-shadow);
-    --shadow-pixel-md: 4px 4px 0px 0px var(--color-shadow);
-    --shadow-pixel-inset: inset 4px 4px 0px 0px rgba(0, 0, 0, 0.1);
-
-    --border-pixel: var(--border-width-sm) solid var(--color-border);
-    --border-pixel-primary: var(--border-width-sm) solid var(--color-border);
-
-    /* Original surface container variables redefined for pixel UI compatibility */
     --color-surface-container-lowest: #ffffff;
-    --color-surface-container-low: #f8f8fc;
-    --color-surface-container: #f0f0f5;
-    --color-surface-container-high: #e8e8f0;
-    --color-surface-container-highest: #dcdce6;
+    --color-surface-container-low: #fafafa;
+    --color-surface-container: #f5f5f5;
+    --color-surface-container-high: #efefef;
+    --color-surface-container-highest: #e8e8e8;
 
-    --canvas-bg-default-color: #f4f4f8;
+    --canvas-bg-default-color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --transition-speed: 0ms;
+    }
 }

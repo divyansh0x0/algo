@@ -1,68 +1,60 @@
-[data-theme="light"] {
-    --yasl-editor-bg: rgba(255, 255, 255, 0.03);
-    --yasl-row-active-bg: rgba(255, 255, 255, 0.03);
-    --yasl-text-color: #a6a6a6;
+:root[data-theme="light"] {
+    --yasl-editor-bg: #ffffff;
+    --yasl-row-active-bg: rgba(0, 0, 0, 0.04);
+    --yasl-text-color: #0a0a0a;
 
-    --yasl-editor-selection-color: rgba(126, 174, 253, 0.42);
+    --yasl-editor-selection-color: rgba(37, 99, 235, 0.22);
 
-    --yasl-identifier-color: #066add;
-    --yasl-symbol-color: #ff0000;
-    --yasl-operator-color: var(--yasl-text-color);
-    --yasl-comment-color: #a3a3a3;
-    --yasl-keyword-color: #8c3802;
-    --yasl-whitespace-color: #fff;
-    --yasl-string-color: #155102;
-    --yasl-error-color: #ef4848;
-    --yasl-ide-indent-color: rgba(4, 4, 4, 0.73);
-
-    --yasl-repl-border-radius: 10px;
-    --yasl-editor-font-size: 1rem;
-    --yasl-caret-color: #070707;
-    --yasl-loader-bg: rgb(53, 53, 53);
-    --yasl-editor-line-height: 2;
+    --yasl-identifier-color: #0a0a0a;
+    --yasl-number-color: #1e40af;
+    --yasl-symbol-color: #525252;
+    --yasl-operator-color: #262626;
+    --yasl-comment-color: #737373;
+    --yasl-keyword-color: #1d4ed8;
+    --yasl-whitespace-color: rgba(0, 0, 0, 0.24);
+    --yasl-string-color: #14532d;
+    --yasl-error-color: #dc2626;
+    --yasl-caret-color: #0a0a0a;
 }
 
-[data-theme="dark"] {
-    --yasl-editor-bg: rgba(255, 255, 255, 0.02);
-    --yasl-row-active-bg: rgba(221, 235, 255, 0.06);
-    --yasl-text-color: #a6a6a6;
+:root[data-theme="dark"] {
+    --yasl-editor-bg: #0a0a0a;
+    --yasl-row-active-bg: rgba(255, 255, 255, 0.06);
+    --yasl-text-color: #f5f5f5;
 
-    --yasl-editor-selection-color: rgba(70, 136, 255, 0.42);
+    --yasl-editor-selection-color: rgba(96, 165, 250, 0.28);
 
-    --yasl-identifier-color: #7bfbdd;
-    --yasl-symbol-color: #dccaca;
-    --yasl-operator-color: var(--yasl-text-color);
-    --yasl-comment-color: #616161;
-    --yasl-keyword-color: #e4ab85;
-    --yasl-whitespace-color: rgba(255, 255, 255, 0.16);
-    --yasl-string-color: #a8ff8d;
-    --yasl-error-color: #ef4848;
-    --yasl-ide-indent-color: rgba(255, 255, 255, 0.23);
-
-    --yasl-repl-border-radius: 10px;
-    --yasl-editor-font-size: 1rem;
-    --yasl-caret-color: #fff;
-    --yasl-loader-bg: rgb(53, 53, 53);
-    --yasl-editor-line-height: 2;
+    --yasl-identifier-color: #f5f5f5;
+    --yasl-number-color: #93c5fd;
+    --yasl-symbol-color: #a3a3a3;
+    --yasl-operator-color: #d4d4d4;
+    --yasl-comment-color: #8a8a8a;
+    --yasl-keyword-color: #60a5fa;
+    --yasl-whitespace-color: rgba(255, 255, 255, 0.24);
+    --yasl-string-color: #86efac;
+    --yasl-error-color: #f87171;
+    --yasl-caret-color: #f5f5f5;
 }
 
-/***********************************************************************************************************************
-************************************************ Code ****************************************************************
-/**********************************************************************************************************************/
 .yl-editor-wrapper {
     display: flex;
     position: relative;
-    font-family: "JetBrains Mono", monospace;
+    font-family: var(--font-mono);
+    background-color: var(--yasl-editor-bg);
+    color: var(--yasl-text-color);
     height: 100%;
     width: 100%;
     overflow: hidden;
+    transition: background-color var(--transition-speed) var(--transition-ease),
+        color var(--transition-speed) var(--transition-ease);
 }
 
 .yl-editor-wrapper * {
     user-select: none;
-    font-family: "JetBrains \Mono", monospace;
+    font-family: var(--font-mono);
 }
-.yl-editor-selection{
+
+.yl-editor-selection {
     background-color: var(--yasl-editor-selection-color);
     position: absolute;
     top: 0;
@@ -70,28 +62,31 @@
     width: 0;
     height: 0;
 }
+
 .yl-document-wrapper {
     position: relative;
     min-height: 1em;
     height: 100%;
     width: 100%;
     cursor: text;
-
 }
 
-.yl-editor-number-gutter{
+.yl-editor-number-gutter {
     flex-grow: 0;
     display: flex;
     flex-direction: column;
     width: min-content;
     padding: 0 10px 0 5px;
+    color: var(--color-on-surface-variant);
 }
-.yl-text-layer{
-    overflow: scroll;
+
+.yl-text-layer {
+    overflow: auto;
     min-width: 100%;
     height: 100%;
     outline: none;
 }
+
 .yl-caret {
     pointer-events: none;
     position: absolute;
@@ -100,9 +95,9 @@
     height: 1lh;
     width: 2px;
     background-color: var(--yasl-caret-color);
-    animation: blink 0.5s infinite ease alternate forwards;
 }
-.yl-selection-container{
+
+.yl-selection-container {
     position: absolute;
     top: 0;
     left: 0;
@@ -111,6 +106,7 @@
     pointer-events: none;
     touch-action: none;
 }
+
 .yl-document-row {
     min-width: max-content;
     white-space: pre;
@@ -118,7 +114,8 @@
     pointer-events: none;
     touch-action: none;
 }
-.yl-document-active-row-marker{
+
+.yl-document-active-row-marker {
     width: 100%;
     left: 0;
     position: absolute;
@@ -126,18 +123,26 @@
     touch-action: none;
     background-color: var(--yasl-row-active-bg);
 }
-.yl-editor-input-detector{
+
+.yl-editor-input-detector {
     position: absolute;
     top: 0;
     left: 0;
     width: 1px;
+    opacity: 0;
+    pointer-events: none;
 }
+
 .yl-document-wrapper .keyword {
     color: var(--yasl-keyword-color);
 }
 
 .yl-document-wrapper .identifier {
     color: var(--yasl-identifier-color);
+}
+
+.yl-document-wrapper .number {
+    color: var(--yasl-number-color);
 }
 
 .yl-document-wrapper .string {
@@ -156,6 +161,10 @@
     color: var(--yasl-operator-color);
 }
 
+.yl-document-wrapper .error {
+    color: var(--yasl-error-color);
+}
+
 .yl-document-wrapper .whitespace {
     position: relative;
 }
@@ -168,13 +177,4 @@
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-}
-
-@keyframes blink {
-    from {
-        opacity: 0;
-    }
-    to {
-        opacity: 1;
-    }
 }

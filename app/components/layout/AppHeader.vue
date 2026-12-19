@@ -5,8 +5,7 @@ import { ThemeMode } from "../../lib/core/engine/theme";
 const themeManager = useThemeManager();
 
 function toggleTheme() {
-    const themeMode = themeManager.getThemeMode();
-    if (themeMode === 'light') {
+    if (themeManager.themeType.value === 'light') {
         themeManager.setThemeMode(ThemeMode.DARK);
     } else {
         themeManager.setThemeMode(ThemeMode.LIGHT);

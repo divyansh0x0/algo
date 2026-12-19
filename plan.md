@@ -192,16 +192,16 @@ Every item below was checked directly in this repo.
 Visual simplicity comes before everything else. Plain black and white surfaces, one accent color, no borders, no glows, no techy clutter.
 
 ### Design Tokens and Theme Reset
-- [ ] Replace `app/assets/css/theme.css` with plain light and dark black-and-white tokens plus one `--accent` variable (no border widths, no drop shadows, no `--debug-color`).
-- [ ] Pick just two simple fonts: one monospace font for the IDE (editor and output) and one other font for the rest of the UI; load only those two in `nuxt.config.ts` and match CSS variables to them.
-- [ ] Fix CSS load order explicitly in `nuxt.config.ts` instead of `fs.readdirSync`.
-- [ ] Replace `app/assets/css/default.css` so it removes `position: absolute; width: 100vw;` on `body`, drops heavy scrollbar borders, adds standard `scrollbar-width` and `scrollbar-color`, and stops fighting utility resets.
-- [ ] Remove unused `app/assets/css/main.css` and move any shared rules into explicit files.
-- [ ] Add smooth, short subtle state transitions (zero bounce, zero glow) that turn off under `prefers-reduced-motion: reduce`.
-- [ ] Fix `app/assets/css/code.css`: fix `"JetBrains \Mono"` typo, readable high-contrast light and dark syntax colors, visible whitespace dot color in light mode, `overflow: auto`, `opacity: 0` on hidden input, and remove unused variables.
-- [ ] Unify theme handling into one manager: remove `$colorMode.value` conflict from `app/app.vue`, stop forcing `ThemeMode.AUTO` on load, share state via `useState` in `useThemeManager.ts`, validate `localStorage` inside `try/catch`, save `AUTO` when picked, and fix `AppHeader.vue` toggling from `AUTO`.
-- [ ] Fix `ThemeManager.ts` listener leak, guard `document` and `window` with `typeof`, initialize `currentTheme` safely, and add subscribe and unsubscribe callbacks.
-- [ ] Remove pixel color palette from `app/lib/core/engine/theme/ThemeStyle.ts` and switch to black, white, soft neutral gray, and one accent color.
+- [x] Replace `app/assets/css/theme.css` with plain light and dark black-and-white tokens plus one `--accent` variable (no border widths, no drop shadows, no `--debug-color`).
+- [x] Pick just two simple fonts: one monospace font for the IDE (editor and output) and one other font for the rest of the UI; load only those two in `nuxt.config.ts` and match CSS variables to them.
+- [x] Fix CSS load order explicitly in `nuxt.config.ts` instead of `fs.readdirSync`.
+- [x] Replace `app/assets/css/default.css` so it removes `position: absolute; width: 100vw;` on `body`, drops heavy scrollbar borders, adds standard `scrollbar-width` and `scrollbar-color`, and stops fighting utility resets.
+- [x] Remove unused `app/assets/css/main.css` and move any shared rules into explicit files.
+- [x] Add smooth, short subtle state transitions (zero bounce, zero glow) that turn off under `prefers-reduced-motion: reduce`.
+- [x] Fix `app/assets/css/code.css`: fix `"JetBrains \Mono"` typo, readable high-contrast light and dark syntax colors, visible whitespace dot color in light mode, `overflow: auto`, `opacity: 0` on hidden input, and remove unused variables.
+- [x] Unify theme handling into one manager: remove `$colorMode.value` conflict from `app/app.vue`, stop forcing `ThemeMode.AUTO` on load, share state via `useState` in `useThemeManager.ts`, validate `localStorage` inside `try/catch`, save `AUTO` when picked, and fix `AppHeader.vue` toggling from `AUTO`.
+- [x] Fix `ThemeManager.ts` listener leak, guard `document` and `window` with `typeof`, initialize `currentTheme` safely, and add subscribe and unsubscribe callbacks.
+- [x] Remove pixel color palette from `app/lib/core/engine/theme/ThemeStyle.ts` and switch to black, white, soft neutral gray, and one accent color.
 
 ### Borderless Layout and Components
 - [ ] Replace `AppHeader.vue` pixel bar with a slim flat header: short plain title (`Algo`), theme toggle, and slot for settings and run controls; fix broken `url("./favicon.ico")`.

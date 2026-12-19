@@ -1,13 +1,5 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 // nuxt.config.ts
-import fs from 'fs'
-import path from 'path'
-
-const cssDir = path.resolve('app/assets/css');
-const cssFiles = fs.readdirSync(cssDir)
-    .filter(f => f.endsWith('.css'))
-    .map(f => `~/assets/css/${f}`);
-
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   ssr: false,
@@ -16,7 +8,11 @@ export default defineNuxtConfig({
   },
 
   devtools: { enabled: true },
-  css: cssFiles,
+  css: [
+    '~/assets/css/theme.css',
+    '~/assets/css/default.css',
+    '~/assets/css/code.css',
+  ],
   modules: [
     '@nuxt/eslint',
     '@nuxt/image',

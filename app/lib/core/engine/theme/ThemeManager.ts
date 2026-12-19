@@ -1,63 +1,96 @@
 import { DefaultDarkTheme, DefaultLightTheme, type ThemeStyle } from "./ThemeStyle";
+
 export enum ThemeMode {
     LIGHT = "light",
     DARK = "dark",
     AUTO = "auto"
 }
-export const ThemeManager = (function () {
 
+export type ThemeType = "light" | "dark";
+export type ThemeChangeListener = (themeType: ThemeType, themeMode: ThemeMode, theme: ThemeStyle) => void;
+
+export const ThemeManager = (function () {
     let lightTheme: ThemeStyle = DefaultLightTheme;
     let darkTheme: ThemeStyle = DefaultDarkTheme;
 
-    let currentTheme: ThemeStyle;
+    let currentTheme: ThemeStyle = DefaultLightTheme;
+    let currentThemeType: ThemeType = "light";
     let themeMode: ThemeMode = ThemeMode.AUTO;
 
-    function setWebsiteTheme(themeName: "dark" | "light"): void {
-        if(document){
+    let mediaQuery: MediaQueryList | null = null;
+    let mediaListener: ((event: MediaQueryListEvent) => void) | null = null;
+
+    const listeners = new Set<ThemeChangeListener>();
+
+    function setWebsiteTheme(themeName: ThemeType): void {
+        if (typeof document !== "undefined" && document.documentElement) {
             document.documentElement.dataset.theme = themeName;
         }
     }
-    function applySystemTheme() {
-        if (!window.matchMedia) return;
 
-        const media = window.matchMedia("(prefers-color-scheme: dark)");
-
-
-        const update = () => {
-            currentTheme = media.matches ? darkTheme : lightTheme;
-            setWebsiteTheme(media.matches ? "dark" : "light");
-        };
-
-        update();
-        media.addEventListener("change", update);
+    function notifyListeners(): void {
+        for (const listener of listeners) {
+            listener(currentThemeType, themeMode, currentTheme);
+        }
     }
 
-    function updateTheme() {
+    function detachSystemThemeListener(): void {
+        if (mediaQuery && mediaListener) {
+            mediaQuery.removeEventListener("change", mediaListener);
+        }
+        mediaQuery = null;
+        mediaListener = null;
+    }
+
+    function applyResolvedTheme(themeName: ThemeType): void {
+        currentThemeType = themeName;
+        currentTheme = themeName === "dark" ? darkTheme : lightTheme;
+        setWebsiteTheme(themeName);
+        notifyListeners();
+    }
+
+    function applySystemTheme(): void {
+        detachSystemThemeListener();
+
+        if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+            applyResolvedTheme("light");
+            return;
+        }
+
+        mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+        mediaListener = (event: MediaQueryListEvent) => {
+            if (themeMode !== ThemeMode.AUTO) return;
+            applyResolvedTheme(event.matches ? "dark" : "light");
+        };
+
+        applyResolvedTheme(mediaQuery.matches ? "dark" : "light");
+        mediaQuery.addEventListener("change", mediaListener);
+    }
+
+    function updateTheme(): void {
         switch (themeMode) {
             case ThemeMode.LIGHT:
-                setWebsiteTheme("light");
-                currentTheme = lightTheme;
+                detachSystemThemeListener();
+                applyResolvedTheme("light");
                 break;
             case ThemeMode.DARK:
-                setWebsiteTheme("dark");
-                currentTheme = darkTheme;
+                detachSystemThemeListener();
+                applyResolvedTheme("dark");
                 break;
             case ThemeMode.AUTO:
                 applySystemTheme();
                 break;
         }
-
     }
 
     return {
-
-        setThemes(light: ThemeStyle, dark: ThemeStyle) {
+        setThemes(light: ThemeStyle, dark: ThemeStyle): void {
             lightTheme = light;
             darkTheme = dark;
             updateTheme();
         },
 
-        setThemeMode(type: ThemeMode) {
+        setThemeMode(type: ThemeMode): void {
             themeMode = type;
             updateTheme();
         },
@@ -73,12 +106,20 @@ export const ThemeManager = (function () {
         getMode(): ThemeMode {
             return themeMode;
         },
-        getThemeType(): "light" | "dark" {
-            if(document?.documentElement?.dataset?.theme){
-                return document.documentElement.dataset.theme as "dark" | "light";
-            }
-            return "light";
+
+        getThemeType(): ThemeType {
+            return currentThemeType;
+        },
+
+        subscribe(listener: ThemeChangeListener): () => void {
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+            };
+        },
+
+        unsubscribe(listener: ThemeChangeListener): void {
+            listeners.delete(listener);
         }
     };
-
 })();
