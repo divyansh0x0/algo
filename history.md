@@ -1,0 +1,42 @@
+# Project History
+
+Chronological record of milestones and major changes in **Algorithm Visualizer** (`ALGO YASL Studio`).
+
+> **Maintenance Note (for contributors & agents):** Keep this file updated when completing meaningful features, bug fixes, architectural refactors, or documentation/tooling updates. Record only verified dates, changes, and file/module areas.
+
+---
+
+## 2026-12-20 — Agent Access & Project History Documentation
+- Added `AGENTS.md` at the repository root as a compact codebase map, architecture/runtime guide, and workflow rulebook (including the requirement to output a commit message covering overall working-tree changes, even for files not edited by the agent).
+- Added `history.md` summarizing project evolution from initial prototype through the current Nuxt 4 / ECS / YASL / MVP editor implementation.
+
+## 2026-04 to 2026-05 — Editor Polish, Indentation & Word Deletion
+- **`4d7e58a` (2026-05-17)**: Added word deletion (`Ctrl+Backspace` / `Ctrl+Delete`) across `KeybindingService.ts`, `EditorPresenter.ts`, `EditorView.ts`, and `code.css`.
+- **`79b2075` (2026-04-23)**: Fixed rendering bug in the IDE while typing (`EditorPresenter.ts`, `EditorView.ts`).
+- **`95244b6`, `799496d` (2026-04-07)**: Added `EOpIndent.ts`, `EOpOutdent.ts`, selection helpers in `EditorSelection.ts`, and presenter/keybinding fixes.
+
+## 2026-02 to 2026-03 — Pixel UI Overhaul, Offset-Based Editor & Selection/Navigation
+- **`aca06d1`, `e149f73` (2026-03-07)**: Merged PR #1 (`frontend/fix/ui`) overhauling the frontend UI and updated `readme.md` screenshot.
+- **`44265ef`, `53684a8`, `e82fb1e` (2026-03-06 – 2026-03-07)**: Added selection mode, selection-aware delete/backspace/caret movement, and word skipping (`Ctrl+ArrowLeft/Right`, `Ctrl+Shift+ArrowLeft/Right`).
+- **`1ae9a5f` (2026-03-06)**: Added line number gutter and fixed caret positioning bugs.
+- **`1d48214`, `5569991`, `fea1e4c`, `6220636` (2026-03-05 – 2026-03-06)**: Integrated `ThemeManager` with engine/UI, switched UI to the pixel-art theme (`PixelButton`, `PixelSplitPane`, `PixelLoader`, `AppHeader`, `AppLayout`, `VisualizerPanel`, `EditorPanel`, `EditorToolbar`, `EditorConsole`), added canvas grid rendering and pivot scaling, and resolved ESLint warnings.
+- **`e3bd517`, `900575b`, `241d508` (2026-03-05)**: Switched the custom editor to character-offset-based editing (`DocumentModel`, `EditorLineTable`) and cleaned up ECS engine imports.
+- **`990d7a9`, `6b7a44b` (2026-02-25)**: Fixed imports and revised `readme.md`.
+
+## 2026-01 — YASL Restructure, MVP Editor Rewrite & End-to-End Trace Connection
+- **`f14edc9` (2026-01-30)**: Restructured YASL directories, file names, and class names (`YAst`, `YNode`, `YLexer`, `YParser`, `TracerVisitor`, `YArrayNativeMethods`, etc.).
+- **`0455ea4`, `f9c319c`, `25c7b99`, `ab6c0aa`, `da5fbf9` (2026-01-25)**: Added YASL stdout output and code execution, converted to resizable split/overlay layout, and connected YASL tracer output to the ECS `Visualizer` (`addArray`, `swapArrayElements`).
+- **`8c9e8ba` – `a72e405` (2026-01-10 – 2026-01-24)**: Rewrote the custom IDE using the MVP pattern (`EditorModel`, `DocumentModel`, `EditorPresenter`, `EditorView`), added `FontService`, `KeybindingService`/`Keymap`, syntax highlighting via `YLexer`, caret movement, and multiline editing.
+- **`039db05` – `82a8459` (2026-01-06 – 2026-01-09)**: Introduced the `Visitor` pattern and `TracerVisitor`, added `LineMap.ts`, fixed array statement storage, and wired native array method calls to tracers.
+- **`36c991e`, `80b92a3`, `d0b3bf4` (2026-01-01)**: Implemented lvalue/rvalue evaluation, native array methods, and the run/play trigger.
+
+## 2025-11 to 2025-12 — Nuxt 4 / Vue 3 Migration & ECS Engine Rewrite
+- **`1b3bcaa`, `8dc2234`, `0d5f0ef`, `17bcd8f` (2025-12-01 – 2025-12-07)**: Ported the application to Vue 3 / Nuxt 4 static generation and configured GitHub Pages deployment (`.github/workflows/nuxtjs.yml`).
+- **`18b2fbd` (2025-12-17)**: Updated theme styling.
+- **`76867fa` – `0ffae6d`, `c4d29fe` (2025-12-26 – 2025-12-29)**: Built a new `SparseSet`-backed ECS (`World`, `Entity`, components, resources, `ESRender`, `ESStackLayout`, `ESMoveTo`, `ESKinematics`, `ESTransition`, `ESCamera`) enabling animated horizontal/vertical array rendering and swaps (also documented in `devlog.md`).
+- **`b42a062`, `27950db` (2025-12-31)**: Added array support in YASL AST/parser and initial tracer definitions.
+
+## 2025-05 to 2025-08 — Initial Graph Visualizer, QuadTree & Early YASL/IDE Prototypes
+- **`678cabb` – `3fd9b1b` (2025-05-07)**: Initial Canvas scene, DFS visualization, and node dragging.
+- **`9ab1bf6` – `8fa1587` (2025-05-26 – 2025-07-11)**: Force-directed graph simulation, color easing, `ThemeManager`, `QuadTree` spatial indexing, responsive layout, TypeScript migration (`f47d721`), panning/zooming, and viewport culling.
+- **`0aea3e2` – `c9ae7f0` (2025-07-17 – 2025-08-24)**: Initial YASL grammar/lexer/parser/interpreter, basic syntax highlighting, early selection/copy/indentation IDE prototype, and Piece Table exploration.
