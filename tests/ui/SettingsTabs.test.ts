@@ -3,7 +3,7 @@ import { mount } from "@vue/test-utils";
 import SettingsThemeTab from "../../app/components/feature/settings/SettingsThemeTab.vue";
 import SettingsKeysTab from "../../app/components/feature/settings/SettingsKeysTab.vue";
 import SettingsDataTab from "../../app/components/feature/settings/SettingsDataTab.vue";
-import { BUILT_IN_THEME_PRESETS, DEFAULT_LIGHT_SYNTAX } from "../../app/lib/core/settings";
+import { BUILT_IN_THEME_PRESETS, DEFAULT_DARK_SYNTAX, DEFAULT_LIGHT_SYNTAX } from "../../app/lib/core/settings";
 
 describe("SettingsThemeTab", () => {
     it("warns on low contrast accent and emits save preset", async () => {
@@ -11,9 +11,11 @@ describe("SettingsThemeTab", () => {
             props: {
                 mode: "light",
                 resolvedBase: "light",
-                accent: "#cccccc",
+                accentLight: "#cccccc",
+                accentDark: "#cccccc",
                 activePresetId: null,
-                effectiveSyntax: DEFAULT_LIGHT_SYNTAX,
+                effectiveSyntaxLight: DEFAULT_LIGHT_SYNTAX,
+                effectiveSyntaxDark: DEFAULT_DARK_SYNTAX,
                 presets: BUILT_IN_THEME_PRESETS,
             },
         });

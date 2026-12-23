@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { computed, nextTick, ref } from 'vue';
 import SettingsModal from '../../app/components/feature/settings/SettingsModal.vue';
-import { BUILT_IN_THEME_PRESETS, createDefaultSettings, DEFAULT_LIGHT_SYNTAX } from '../../app/lib/core/settings';
+import { BUILT_IN_THEME_PRESETS, createDefaultSettings, DEFAULT_DARK_SYNTAX, DEFAULT_LIGHT_SYNTAX } from '../../app/lib/core/settings';
 
 function stubComposables(open = true, reducedMotion = false) {
     const settings = ref(createDefaultSettings());
@@ -17,10 +17,14 @@ function stubComposables(open = true, reducedMotion = false) {
         drawerOpen,
         allPresets: computed(() => BUILT_IN_THEME_PRESETS),
         effectiveSyntax: computed(() => DEFAULT_LIGHT_SYNTAX),
+        effectiveSyntaxLight: computed(() => DEFAULT_LIGHT_SYNTAX),
+        effectiveSyntaxDark: computed(() => DEFAULT_DARK_SYNTAX),
         closeDrawer,
         setThemeMode: vi.fn(),
         setAccent: vi.fn(),
+        setAccentPair: vi.fn(),
         setSyntaxColor: vi.fn(),
+        setSyntaxColorPair: vi.fn(),
         resetSyntaxColors: vi.fn(),
         applyPreset: vi.fn(),
         saveCustomPreset: vi.fn(),

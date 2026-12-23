@@ -6,6 +6,13 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Dual Light and Dark Split Swatches and Custom Color Picker
+- Added `hexToHsl`, `hslToHex`, `hexToHsv`, `hsvToHex`, and contrast-aware `derivePairedColor` in `app/lib/core/settings/contrast.ts`.
+- Added persisted `accentLight`, `accentDark`, `customSyntaxLight`, and `customSyntaxDark` fields in `app/lib/core/settings/` (`types.ts`, `defaults.ts`, `validator.ts` with migration fallback for older JSON) and wired `setAccentPair` and `setSyntaxColorPair` in `app/composables/useSettings.ts`.
+- Added `app/components/ui/FlatColorPicker.vue` with split light and dark square trigger, teleported desktop popover and Android-style mobile bottom sheet, `window` `mousemove` and `mouseup` drag tracking (plus `touchmove` and `touchend`) on the SV square and hue bar, default-on auto-generate opposite toggle with manual override option, live WCAG contrast readouts, outside-click discard, and explicit `Save` commit.
+- Updated `SettingsThemeTab.vue` and `SettingsModal.vue` so accent presets, custom accent, and all six syntax token controls render split light and dark squares using `FlatColorPicker`.
+- Added `tests/ui/FlatColorPicker.test.ts`, expanded `tests/editor/Settings.test.ts` for `derivePairedColor` and HSV round-tripping, and updated `tests/ui/SettingsTabs.test.ts` and `tests/ui/SettingsModal.test.ts`. Verified `npm test` (28 files, 129 tests passing), `npm run typecheck` (zero errors), and `npm run lint` (zero errors, zero warnings).
+
 ## 2026-12-23 — Fix Settings Close Button Position and Visibility on Mobile
 - Moved `.close-anchor` in `app/components/feature/settings/SettingsModal.vue` onto `.modal-panel` so the close button sits at the top-right corner across from `Settings` on mobile instead of inside the lower content pane.
 - Switched the close button from `variant="ghost"` to `variant="secondary"` with a `40px × 40px` mobile touch target (`36px × 36px` desktop) for clear visibility, and removed redundant right padding from `.content-header` on mobile.

@@ -27,8 +27,12 @@ export interface ThemePreset {
 export interface ThemePreferences {
     mode: ThemeModeValue;
     accent: string;
+    accentLight: string;
+    accentDark: string;
     activePresetId: string | null;
     customSyntax: Partial<SyntaxTokenColors>;
+    customSyntaxLight: Partial<SyntaxTokenColors>;
+    customSyntaxDark: Partial<SyntaxTokenColors>;
     customPresets: ThemePreset[];
 }
 

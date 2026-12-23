@@ -111,8 +111,12 @@ export function createDefaultSettings(): AppSettings {
         theme: {
             mode: "auto",
             accent: "#2563eb",
+            accentLight: "#2563eb",
+            accentDark: "#60a5fa",
             activePresetId: null,
             customSyntax: {},
+            customSyntaxLight: {},
+            customSyntaxDark: {},
             customPresets: [],
         },
         editor: {

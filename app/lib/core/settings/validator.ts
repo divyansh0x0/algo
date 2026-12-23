@@ -1,4 +1,4 @@
-import { isValidHexColor, normalizeHexColor } from "./contrast";
+import { derivePairedColor, isValidHexColor, normalizeHexColor } from "./contrast";
 import {
     createDefaultSettings,
     DEFAULT_DARK_SYNTAX,
@@ -125,10 +125,28 @@ export function validateSettings(raw: unknown): SettingsValidationResult {
     const accent = isValidHexColor(rawTheme.accent)
         ? normalizeHexColor(rawTheme.accent)
         : defaults.theme.accent;
+    const accentLight = isValidHexColor(rawTheme.accentLight)
+        ? normalizeHexColor(rawTheme.accentLight)
+        : (isValidHexColor(rawTheme.accent)
+            ? (mode === "dark" ? derivePairedColor(accent, "dark") : accent)
+            : defaults.theme.accentLight);
+    const accentDark = isValidHexColor(rawTheme.accentDark)
+        ? normalizeHexColor(rawTheme.accentDark)
+        : (isValidHexColor(rawTheme.accent)
+            ? (mode === "dark" ? accent : derivePairedColor(accent, "light"))
+            : defaults.theme.accentDark);
     const activePresetId = typeof rawTheme.activePresetId === "string" && rawTheme.activePresetId.trim().length > 0
         ? rawTheme.activePresetId.trim()
         : null;
     const customSyntax = validateCustomSyntax(rawTheme.customSyntax, warnings);
+    const customSyntaxLight = isPlainObject(rawTheme.customSyntaxLight)
+        ? validateCustomSyntax(rawTheme.customSyntaxLight, warnings)
+        : { ...customSyntax };
+    const customSyntaxDark = isPlainObject(rawTheme.customSyntaxDark)
+        ? validateCustomSyntax(rawTheme.customSyntaxDark, warnings)
+        : Object.fromEntries(
+            Object.entries(customSyntax).map(([k, v]) => [k, v ? derivePairedColor(v, "light") : v]),
+        ) as Partial<SyntaxTokenColors>;
 
     const customPresets: ThemePreset[] = [];
     const seenPresetIds = new Set<string>();
@@ -189,8 +207,12 @@ export function validateSettings(raw: unknown): SettingsValidationResult {
             theme: {
                 mode,
                 accent,
+                accentLight,
+                accentDark,
                 activePresetId,
                 customSyntax,
+                customSyntaxLight,
+                customSyntaxDark,
                 customPresets,
             },
             editor: {

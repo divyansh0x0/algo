@@ -3,10 +3,13 @@ import {
     buildKeymapEntries,
     createDefaultSettings,
     deriveCanvasThemeColors,
+    derivePairedColor,
     detectKeybindingConflicts,
     eventToShortcutString,
     getContrastRatio,
     getReadableTextOnColor,
+    hexToHsv,
+    hsvToHex,
     isValidHexColor,
     normalizeHexColor,
     parseSettingsJson,
@@ -114,6 +117,19 @@ describe("contrast and color utilities", () => {
         expect(getContrastRatio("#777777", "#ffffff")).toBeLessThan(4.5);
         expect(getReadableTextOnColor("#0a0a0a")).toBe("#ffffff");
         expect(getReadableTextOnColor("#ffffff")).toBe("#0a0a0a");
+    });
+
+    it("derives readable opposite-theme paired colors and round-trips HSV", () => {
+        const darkFromLight = derivePairedColor("#1d4ed8", "light");
+        expect(isValidHexColor(darkFromLight)).toBe(true);
+        expect(getContrastRatio(darkFromLight, "#0a0a0a")).toBeGreaterThanOrEqual(4.5);
+
+        const lightFromDark = derivePairedColor("#93c5fd", "dark");
+        expect(isValidHexColor(lightFromDark)).toBe(true);
+        expect(getContrastRatio(lightFromDark, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+
+        const hsv = hexToHsv("#2563eb");
+        expect(hsvToHex(hsv.h, hsv.s, hsv.v)).toBe("#2563eb");
     });
 
     it("derives canvas colors from theme base and accent", () => {

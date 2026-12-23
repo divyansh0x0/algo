@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import {
     ACCENT_PRESETS,
     getContrastRatio,
@@ -9,41 +9,39 @@ import {
     type ThemePreset,
 } from '../../../lib/core/settings';
 import FlatButton from '../../ui/FlatButton.vue';
+import FlatColorPicker from '../../ui/FlatColorPicker.vue';
 
 const props = defineProps<{
     mode: ThemeModeValue;
     resolvedBase: 'light' | 'dark';
-    accent: string;
+    accentLight: string;
+    accentDark: string;
     activePresetId: string | null;
-    effectiveSyntax: SyntaxTokenColors;
+    effectiveSyntaxLight: SyntaxTokenColors;
+    effectiveSyntaxDark: SyntaxTokenColors;
     presets: ThemePreset[];
 }>();
 
 const emit = defineEmits<{
     (e: 'update:mode', mode: ThemeModeValue): void;
-    (e: 'update:accent' | 'save-preset' | 'delete-preset', value: string): void;
-    (e: 'update:syntax', token: keyof SyntaxTokenColors, hex: string): void;
+    (e: 'update:accent-pair' | 'rename-preset', first: string, second: string): void;
+    (e: 'update:syntax-pair', token: keyof SyntaxTokenColors, light: string, dark: string): void;
     (e: 'reset-syntax'): void;
     (e: 'apply-preset', preset: ThemePreset): void;
-    (e: 'rename-preset', id: string, name: string): void;
+    (e: 'save-preset' | 'delete-preset', value: string): void;
 }>();
 
-const hexInput = ref(props.accent);
 const newPresetName = ref('');
 const editingPresetId = ref<string | null>(null);
 const editingPresetName = ref('');
 
-watch(() => props.accent, (val) => {
-    hexInput.value = val;
-});
-
+const activeAccent = computed(() => (props.resolvedBase === 'dark' ? props.accentDark : props.accentLight));
 const surfaceBg = computed(() => (props.resolvedBase === 'dark' ? '#0a0a0a' : '#ffffff'));
 const contrastRatio = computed(() => {
-    if (!isValidHexColor(props.accent)) return 0;
-    return getContrastRatio(props.accent, surfaceBg.value);
+    if (!isValidHexColor(activeAccent.value)) return 0;
+    return getContrastRatio(activeAccent.value, surfaceBg.value);
 });
 const hasLowContrast = computed(() => contrastRatio.value > 0 && contrastRatio.value < 4.5);
-const hexValid = computed(() => isValidHexColor(hexInput.value));
 
 const SYNTAX_FIELDS: { key: keyof SyntaxTokenColors; label: string }[] = [
     { key: 'keyword', label: 'Keywords' },
@@ -60,12 +58,9 @@ const MODE_OPTIONS: { id: ThemeModeValue; label: string }[] = [
     { id: 'auto', label: 'System' },
 ];
 
-function onHexInput(event: Event) {
-    const val = (event.target as HTMLInputElement).value;
-    hexInput.value = val;
-    if (isValidHexColor(val)) {
-        emit('update:accent', val);
-    }
+function isPresetAccentActive(light: string, dark: string): boolean {
+    return props.accentLight.toLowerCase() === light.toLowerCase()
+        && props.accentDark.toLowerCase() === dark.toLowerCase();
 }
 
 function onSavePreset() {
@@ -112,44 +107,34 @@ function commitRename() {
                     v-for="preset in ACCENT_PRESETS"
                     :key="preset.id"
                     type="button"
-                    class="swatch"
-                    :class="{ active: accent.toLowerCase() === (resolvedBase === 'dark' ? preset.dark : preset.light).toLowerCase() }"
-                    :style="{ backgroundColor: resolvedBase === 'dark' ? preset.dark : preset.light }"
+                    class="split-swatch"
+                    :class="{ active: isPresetAccentActive(preset.light, preset.dark) }"
+                    :style="{ background: `linear-gradient(135deg, ${preset.light} 50%, ${preset.dark} 50%)` }"
                     :aria-label="preset.label"
-                    :title="preset.label"
-                    @click="emit('update:accent', resolvedBase === 'dark' ? preset.dark : preset.light)"
+                    :title="`${preset.label} (Light ${preset.light}, Dark ${preset.dark})`"
+                    @click="emit('update:accent-pair', preset.light, preset.dark)"
                 />
             </div>
 
             <div class="inline-field">
-                <label for="accent-hex-input" class="field-label">Custom hex</label>
-                <div class="hex-controls">
-                    <input
-                        class="color-input"
-                        type="color"
-                        :value="isValidHexColor(accent) ? accent : '#2563eb'"
-                        aria-label="Pick accent color"
-                        @input="onHexInput"
-                    >
-                    <input
-                        id="accent-hex-input"
-                        class="text-input mono"
-                        type="text"
-                        :value="hexInput"
-                        placeholder="#2563eb"
-                        @input="onHexInput"
-                    >
+                <div class="field-meta">
+                    <span class="field-label">Custom accent</span>
+                    <span class="pair-codes">{{ accentLight }} / {{ accentDark }}</span>
                 </div>
+                <FlatColorPicker
+                    label="Accent color"
+                    :light-color="accentLight"
+                    :dark-color="accentDark"
+                    :initial-side="resolvedBase"
+                    @save="emit('update:accent-pair', $event.light, $event.dark)"
+                />
             </div>
 
-            <p v-if="!hexValid" class="note warning">
-                Enter a valid hex color such as #2563eb.
-            </p>
-            <p v-else-if="hasLowContrast" class="note warning">
+            <p v-if="hasLowContrast" class="note warning">
                 Low contrast ratio ({{ contrastRatio.toFixed(2) }}:1). Aim for at least 4.5:1.
             </p>
             <p v-else class="note muted">
-                Contrast ratio: {{ contrastRatio.toFixed(2) }}:1
+                Active contrast ratio: {{ contrastRatio.toFixed(2) }}:1
             </p>
         </section>
 
@@ -158,16 +143,19 @@ function commitRename() {
                 <h3 class="group-title">Syntax Colors</h3>
                 <FlatButton variant="secondary" @click="emit('reset-syntax')">Reset</FlatButton>
             </div>
+            <p class="note muted">Each square shows light color (top left) and dark color (bottom right).</p>
             <div class="syntax-grid">
-                <label v-for="field in SYNTAX_FIELDS" :key="field.key" class="syntax-item">
+                <div v-for="field in SYNTAX_FIELDS" :key="field.key" class="syntax-item">
                     <span class="field-label">{{ field.label }}</span>
-                    <input
-                        class="color-input"
-                        type="color"
-                        :value="effectiveSyntax[field.key]"
-                        @input="emit('update:syntax', field.key, ($event.target as HTMLInputElement).value)"
-                    >
-                </label>
+                    <FlatColorPicker
+                        size="sm"
+                        :label="`${field.label} color`"
+                        :light-color="effectiveSyntaxLight[field.key]"
+                        :dark-color="effectiveSyntaxDark[field.key]"
+                        :initial-side="resolvedBase"
+                        @save="emit('update:syntax-pair', field.key, $event.light, $event.dark)"
+                    />
+                </div>
             </div>
         </section>
 
@@ -252,16 +240,18 @@ function commitRename() {
     flex-wrap: wrap;
 }
 
-.swatch {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
+.split-swatch {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
     border: none;
     cursor: pointer;
     padding: 0;
+    outline: 1px solid rgba(128, 128, 128, 0.35);
+    outline-offset: -1px;
 }
 
-.swatch.active {
+.split-swatch.active {
     outline: 2px solid var(--color-on-surface);
     outline-offset: 2px;
 }
@@ -271,6 +261,13 @@ function commitRename() {
     align-items: center;
     justify-content: space-between;
     gap: var(--spacing-sm);
+    min-height: 48px;
+}
+
+.field-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
 }
 
 .field-label {
@@ -278,19 +275,10 @@ function commitRename() {
     color: var(--color-on-surface);
 }
 
-.hex-controls {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-xs);
-}
-
-.color-input {
-    width: 30px;
-    height: 26px;
-    padding: 0;
-    border: none;
-    background: transparent;
-    cursor: pointer;
+.pair-codes {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    color: var(--color-on-surface-variant);
 }
 
 .text-input {
@@ -304,12 +292,6 @@ function commitRename() {
     color: var(--color-on-surface);
     font-family: var(--font-sans);
     font-size: var(--font-size-sm);
-}
-
-.text-input.mono {
-    width: 100px;
-    flex: 0 0 auto;
-    font-family: var(--font-mono);
 }
 
 .note {
@@ -328,13 +310,14 @@ function commitRename() {
 .syntax-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--spacing-xs) var(--spacing-md);
+    gap: 2px var(--spacing-md);
 }
 
 .syntax-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    min-height: 48px;
     padding: 4px 0;
 }
 
@@ -349,8 +332,9 @@ function commitRename() {
     align-items: center;
     justify-content: space-between;
     gap: var(--spacing-xs);
-    padding: 4px 6px;
-    border-radius: 4px;
+    min-height: 48px;
+    padding: 4px 8px;
+    border-radius: 6px;
     background-color: var(--color-surface-container-high);
 }
 
@@ -384,7 +368,7 @@ function commitRename() {
 .preset-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
 }
 
 .save-preset-row {

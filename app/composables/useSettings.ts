@@ -4,6 +4,7 @@ import {
     createDefaultSettings,
     DEFAULT_DARK_SYNTAX,
     DEFAULT_LIGHT_SYNTAX,
+    derivePairedColor,
     getReadableTextOnColor,
     hexToRgba,
     isValidHexColor,
@@ -66,10 +67,14 @@ function toThemeModeEnum(mode: ThemeModeValue): ThemeMode {
     return ThemeMode.AUTO;
 }
 
+function resolveAccent(settings: AppSettings, resolvedBase: ResolvedThemeBase): string {
+    const raw = resolvedBase === 'dark' ? settings.theme.accentDark : settings.theme.accentLight;
+    if (isValidHexColor(raw)) return normalizeHexColor(raw);
+    return resolvedBase === 'dark' ? '#60a5fa' : '#2563eb';
+}
+
 function applyAccentAndSyntaxVars(root: HTMLElement, settings: AppSettings, resolvedBase: ResolvedThemeBase): void {
-    const accent = isValidHexColor(settings.theme.accent)
-        ? normalizeHexColor(settings.theme.accent)
-        : '#2563eb';
+    const accent = resolveAccent(settings, resolvedBase);
     const hoverShift = resolvedBase === 'dark' ? 22 : -18;
     const activeShift = resolvedBase === 'dark' ? -22 : -36;
 
@@ -80,9 +85,10 @@ function applyAccentAndSyntaxVars(root: HTMLElement, settings: AppSettings, reso
     root.style.setProperty('--on-accent', getReadableTextOnColor(accent));
 
     const baseSyntax = resolvedBase === 'dark' ? DEFAULT_DARK_SYNTAX : DEFAULT_LIGHT_SYNTAX;
+    const customMap = resolvedBase === 'dark' ? settings.theme.customSyntaxDark : settings.theme.customSyntaxLight;
     const keys = Object.keys(SYNTAX_CSS_VARS) as (keyof SyntaxTokenColors)[];
     for (const key of keys) {
-        const customValue = settings.theme.customSyntax[key];
+        const customValue = customMap[key];
         const cssVar = SYNTAX_CSS_VARS[key];
         root.style.setProperty(
             cssVar,
@@ -108,11 +114,10 @@ function applyCssAndTheme(settings: AppSettings): void {
         delete root.dataset.reducedMotion;
     }
 
-    const accent = isValidHexColor(settings.theme.accent)
-        ? normalizeHexColor(settings.theme.accent)
-        : '#2563eb';
-    const lightTheme = createThemeStyle('light', accent);
-    const darkTheme = createThemeStyle('dark', accent);
+    const lightAccent = isValidHexColor(settings.theme.accentLight) ? normalizeHexColor(settings.theme.accentLight) : '#2563eb';
+    const darkAccent = isValidHexColor(settings.theme.accentDark) ? normalizeHexColor(settings.theme.accentDark) : '#60a5fa';
+    const lightTheme = createThemeStyle('light', lightAccent);
+    const darkTheme = createThemeStyle('dark', darkAccent);
 
     ThemeManager.setThemes(lightTheme, darkTheme);
     ThemeManager.setThemeMode(toThemeModeEnum(settings.theme.mode));
@@ -170,13 +175,19 @@ export function useSettings() {
         ...settings.value.theme.customPresets,
     ]);
 
-    const effectiveSyntax = computed<SyntaxTokenColors>(() => {
-        const base = themeManager.themeType.value === 'dark' ? DEFAULT_DARK_SYNTAX : DEFAULT_LIGHT_SYNTAX;
-        return {
-            ...base,
-            ...settings.value.theme.customSyntax,
-        };
-    });
+    const effectiveSyntaxLight = computed<SyntaxTokenColors>(() => ({
+        ...DEFAULT_LIGHT_SYNTAX,
+        ...settings.value.theme.customSyntaxLight,
+    }));
+
+    const effectiveSyntaxDark = computed<SyntaxTokenColors>(() => ({
+        ...DEFAULT_DARK_SYNTAX,
+        ...settings.value.theme.customSyntaxDark,
+    }));
+
+    const effectiveSyntax = computed<SyntaxTokenColors>(() => (
+        themeManager.themeType.value === 'dark' ? effectiveSyntaxDark.value : effectiveSyntaxLight.value
+    ));
 
     function setThemeMode(mode: ThemeModeValue): void {
         commit({
@@ -189,21 +200,38 @@ export function useSettings() {
         });
     }
 
-    function setAccent(hex: string): boolean {
-        if (!isValidHexColor(hex)) return false;
+    function setAccentPair(lightHex: string, darkHex: string): boolean {
+        if (!isValidHexColor(lightHex) || !isValidHexColor(darkHex)) return false;
+        const light = normalizeHexColor(lightHex);
+        const dark = normalizeHexColor(darkHex);
+        const resolved = themeManager.themeType.value === 'dark' ? dark : light;
         commit({
             ...settings.value,
             theme: {
                 ...settings.value.theme,
-                accent: normalizeHexColor(hex),
+                accent: resolved,
+                accentLight: light,
+                accentDark: dark,
                 activePresetId: null,
             },
         });
         return true;
     }
 
-    function setSyntaxColor(token: keyof SyntaxTokenColors, hex: string): boolean {
+    function setAccent(hex: string): boolean {
         if (!isValidHexColor(hex)) return false;
+        const norm = normalizeHexColor(hex);
+        const isDark = themeManager.themeType.value === 'dark';
+        return isDark
+            ? setAccentPair(derivePairedColor(norm, 'dark'), norm)
+            : setAccentPair(norm, derivePairedColor(norm, 'light'));
+    }
+
+    function setSyntaxColorPair(token: keyof SyntaxTokenColors, lightHex: string, darkHex: string): boolean {
+        if (!isValidHexColor(lightHex) || !isValidHexColor(darkHex)) return false;
+        const light = normalizeHexColor(lightHex);
+        const dark = normalizeHexColor(darkHex);
+        const isDark = themeManager.themeType.value === 'dark';
         commit({
             ...settings.value,
             theme: {
@@ -211,11 +239,28 @@ export function useSettings() {
                 activePresetId: null,
                 customSyntax: {
                     ...settings.value.theme.customSyntax,
-                    [token]: normalizeHexColor(hex),
+                    [token]: isDark ? dark : light,
+                },
+                customSyntaxLight: {
+                    ...settings.value.theme.customSyntaxLight,
+                    [token]: light,
+                },
+                customSyntaxDark: {
+                    ...settings.value.theme.customSyntaxDark,
+                    [token]: dark,
                 },
             },
         });
         return true;
+    }
+
+    function setSyntaxColor(token: keyof SyntaxTokenColors, hex: string): boolean {
+        if (!isValidHexColor(hex)) return false;
+        const norm = normalizeHexColor(hex);
+        const isDark = themeManager.themeType.value === 'dark';
+        return isDark
+            ? setSyntaxColorPair(token, derivePairedColor(norm, 'dark'), norm)
+            : setSyntaxColorPair(token, norm, derivePairedColor(norm, 'light'));
     }
 
     function resetSyntaxColors(): void {
@@ -225,19 +270,39 @@ export function useSettings() {
                 ...settings.value.theme,
                 activePresetId: null,
                 customSyntax: {},
+                customSyntaxLight: {},
+                customSyntaxDark: {},
             },
         });
     }
 
     function applyPreset(preset: ThemePreset): void {
+        const isDark = preset.base === 'dark';
+        const lightAccent = isDark ? derivePairedColor(preset.accent, 'dark') : preset.accent;
+        const darkAccent = isDark ? preset.accent : derivePairedColor(preset.accent, 'light');
+        const nextSyntaxLight = preset.builtIn
+            ? {}
+            : (isDark
+                ? Object.fromEntries(Object.entries(preset.syntax).map(([k, v]) => [k, derivePairedColor(v, 'dark')])) as Partial<SyntaxTokenColors>
+                : { ...preset.syntax });
+        const nextSyntaxDark = preset.builtIn
+            ? {}
+            : (isDark
+                ? { ...preset.syntax }
+                : Object.fromEntries(Object.entries(preset.syntax).map(([k, v]) => [k, derivePairedColor(v, 'light')])) as Partial<SyntaxTokenColors>);
+
         commit({
             ...settings.value,
             theme: {
                 ...settings.value.theme,
                 mode: preset.base,
                 accent: preset.accent,
+                accentLight: lightAccent,
+                accentDark: darkAccent,
                 activePresetId: preset.id,
                 customSyntax: preset.builtIn ? {} : { ...preset.syntax },
+                customSyntaxLight: nextSyntaxLight,
+                customSyntaxDark: nextSyntaxDark,
             },
         });
     }
@@ -427,9 +492,13 @@ export function useSettings() {
         drawerOpen,
         allPresets,
         effectiveSyntax,
+        effectiveSyntaxLight,
+        effectiveSyntaxDark,
         setThemeMode,
         setAccent,
+        setAccentPair,
         setSyntaxColor,
+        setSyntaxColorPair,
         resetSyntaxColors,
         applyPreset,
         saveCustomPreset,
