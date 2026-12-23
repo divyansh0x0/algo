@@ -4,7 +4,6 @@ import {
     ECBezierArrow,
     ECBorderColor,
     ECCounterSlide,
-    ECFloatingCallout,
     ECGhostFlight,
     ECMoveTo,
     ECOpacity,
@@ -545,7 +544,7 @@ describe('Visualizer recursive memory space', () => {
         expect(world.getEntities().filter(e => world.getComponent(e, ECText)?.text === 'null').length).toBe(1);
     });
 
-    it('renders translucent file frame, status caption below circuit, and floating function callout', () => {
+    it('renders translucent file frame and status caption below circuit', () => {
         const world = new World();
         const visualizer = new Visualizer();
         visualizer.setScene(world, createMockCtx());
@@ -569,17 +568,5 @@ describe('Visualizer recursive memory space', () => {
         expect(statusEntity).toBeDefined();
         const statusMove = world.getComponent(statusEntity, ECMoveTo)!;
         expect(statusMove.finalPos.y).toBeGreaterThan(fileBounds.y + fileBounds.height * 0.5);
-
-        visualizer.showFunctionCallout(
-            { name: 'arr', path: [0] },
-            {
-                title: 'fn swap(arr, 0, 1)',
-                lines: ['let tmp = arr[i]', 'arr[i] = arr[j]', 'arr[j] = tmp'],
-                activeLineOffset: 0,
-            },
-        );
-        const calloutEntity = world.getEntities().find(e => world.entityHas(e, ECFloatingCallout))!;
-        expect(calloutEntity).toBeDefined();
-        expect(world.getComponent(calloutEntity, ECFloatingCallout)?.title).toBe('fn swap(arr, 0, 1)');
     });
 });

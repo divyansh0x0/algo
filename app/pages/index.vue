@@ -138,6 +138,7 @@ function onSeek(next: number) {
                         :code="code"
                         :active-line="playback.activeLine.value"
                         :active-span="playback.activeSpan.value"
+                        :active-callout="playback.activeCallout.value"
                         :tab-size="settingsStore.settings.value.editor.tabSize"
                         :use-soft-tabs="settingsStore.settings.value.editor.useSoftTabs"
                         :mono-font="settingsStore.settings.value.editor.monoFont"

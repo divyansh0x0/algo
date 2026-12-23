@@ -196,6 +196,63 @@
     outline-offset: -1px;
 }
 
+.yl-trace-callout {
+    position: absolute;
+    z-index: 20;
+    pointer-events: none;
+    min-width: 200px;
+    max-width: 340px;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    outline: 1px solid var(--accent);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 6px 0;
+    transition: opacity var(--transition-speed) var(--transition-ease),
+        transform var(--transition-speed) var(--transition-ease);
+}
+
+.yl-trace-callout-pointer {
+    position: absolute;
+    top: -6px;
+    left: var(--callout-pointer-left, 24px);
+    width: 10px;
+    height: 10px;
+    transform: translateX(-50%) rotate(45deg);
+    background-color: var(--color-surface);
+    border-top: 1px solid var(--accent);
+    border-left: 1px solid var(--accent);
+}
+
+.yl-trace-callout-title {
+    padding: 2px 10px 4px;
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.yl-trace-callout-body {
+    display: flex;
+    flex-direction: column;
+}
+
+.yl-trace-callout-line {
+    padding: 1px 10px;
+    white-space: pre;
+    color: var(--color-on-surface-variant);
+    transition: background-color var(--transition-speed) var(--transition-ease),
+        color var(--transition-speed) var(--transition-ease);
+}
+
+.yl-trace-callout-line.done {
+    color: var(--color-on-surface);
+}
+
+.yl-trace-callout-line.active {
+    background-color: var(--accent-soft, rgba(37, 99, 235, 0.16));
+    color: var(--accent);
+}
+
 .yl-editor-input-detector {
     position: absolute;
     top: 0;

@@ -9,7 +9,6 @@ import {
     ECClipRect,
     ECCounterSlide,
     ECDrawableStyle,
-    ECFloatingCallout,
     ECGhostFlight,
     ECMoveTo,
     ECOpacity,
@@ -71,6 +70,9 @@ export interface FunctionCalloutSpec {
     lines: string[];
     activeLineOffset: number;
 }
+
+export const SWAP_STEP_DURATION_MS = 480;
+export const SWAP_STEP_OFFSET_MS = 540;
 
 const CELL_SIZE = 72;
 const INDEX_SEG_HEIGHT = 20;
@@ -251,33 +253,6 @@ export class Visualizer {
                 new ECMoveTo(pos.copy(), new Vector2D(targetX, targetY), 220, Easings.easeInOutCubic),
             );
         }
-    }
-
-    showFunctionCallout(target: ValueTarget, spec: FunctionCalloutSpec, delayMs = 0): void {
-        if (!this.world) return;
-        const targetEntity = this.resolveTargetAnchor(target);
-        if (!targetEntity) return;
-        const targetPos = this.world.getComponent(targetEntity, ECPosition);
-        const targetAabb = this.world.getComponent(targetEntity, ECAxisAlignedBoundingBox);
-        if (!targetPos || !targetAabb) return;
-
-        const longestLine = Math.max(spec.title.length, ...spec.lines.map(l => l.length));
-        const width = Math.max(190, Math.min(340, Math.ceil(longestLine * 6.9 + 24)));
-        const callout = new ECFloatingCallout(spec.title, spec.lines, spec.activeLineOffset, targetEntity, width);
-        const calloutX = targetPos.x;
-        const calloutY = targetPos.y - targetAabb.halfHeight - callout.height * 0.5 - 24;
-
-        const entity = this.world.createEntity();
-        this.world.addComponent(entity, new ECPosition(calloutX, calloutY - 6))
-            .addComponent(entity, callout)
-            .addComponent(entity, new ECZOrder(210))
-            .addComponent(entity, new ECOpacity(0))
-            .addComponent(entity, new ECOpacityTransition(0, 1, 200, delayMs))
-            .addComponent(
-                entity,
-                new ECMoveTo(new Vector2D(calloutX, calloutY - 6), new Vector2D(calloutX, calloutY), 200, Easings.easeInOutCubic, delayMs),
-            );
-        this.tempEntities.push(entity);
     }
 
     focusOnTargets(targets: ValueTarget[]): number {
@@ -539,19 +514,19 @@ export class Visualizer {
             // Step 1: arr[index1] -> tmp
             this.animateCopy({ name, path: [index1] }, { name: tmpKey, path: [] }, val1, {
                 delayMs: baseDelay,
-                durationMs: 480,
+                durationMs: SWAP_STEP_DURATION_MS,
                 autoHideArrow: true,
             });
             // Step 2: arr[index2] -> arr[index1]
             this.animateCopy({ name, path: [index2] }, { name, path: [index1] }, val2, {
-                delayMs: baseDelay + 540,
-                durationMs: 480,
+                delayMs: baseDelay + SWAP_STEP_OFFSET_MS,
+                durationMs: SWAP_STEP_DURATION_MS,
                 autoHideArrow: true,
             });
             // Step 3: tmp -> arr[index2]
             this.animateCopy({ name: tmpKey, path: [] }, { name, path: [index2] }, val1, {
-                delayMs: baseDelay + 1080,
-                durationMs: 480,
+                delayMs: baseDelay + SWAP_STEP_OFFSET_MS * 2,
+                durationMs: SWAP_STEP_DURATION_MS,
                 autoHideArrow: true,
             });
 

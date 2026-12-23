@@ -27,6 +27,12 @@ export interface EditorTraceSpan {
     endCol: number;
 }
 
+export interface EditorTraceCallout {
+    title: string;
+    lines: string[];
+    activeLineOffset: number;
+}
+
 export interface SearchMatchRange {
     start: number;
     end: number;
@@ -61,6 +67,7 @@ export class EditorView {
     private readonly activeRowElement: HTMLDivElement;
     private readonly traceRowElement: HTMLDivElement;
     private readonly traceSpanElement: HTMLDivElement;
+    private readonly traceCalloutElement: HTMLDivElement;
     private readonly selectionEl: HTMLDivElement;
     private readonly searchLayerEl: HTMLDivElement;
     private readonly bracketLayerEl: HTMLDivElement;
@@ -75,6 +82,7 @@ export class EditorView {
     private lastModel: EditorModel | null = null;
     private highlightedLine: number | null = null;
     private highlightedSpan: EditorTraceSpan | null = null;
+    private traceCallout: EditorTraceCallout | null = null;
     private diagnostics: EditorDiagnostic[] = [];
     private searchMatches: SearchMatchRange[] = [];
     private highlightActiveLine = true;
@@ -111,6 +119,7 @@ export class EditorView {
         this.activeRowElement = document.createElement("div");
         this.traceRowElement = document.createElement("div");
         this.traceSpanElement = document.createElement("div");
+        this.traceCalloutElement = document.createElement("div");
         this.selectionEl = document.createElement("div");
         this.searchLayerEl = document.createElement("div");
         this.bracketLayerEl = document.createElement("div");
@@ -138,6 +147,7 @@ export class EditorView {
             this.traceSpanElement,
             this.caretEl,
             this.textLayer,
+            this.traceCalloutElement,
             this.inputDetectorEl,
         );
         this.container.append(this.gutter, documentWrapper, this.activeRowElement, this.traceRowElement);
@@ -150,6 +160,8 @@ export class EditorView {
         this.traceRowElement.style.display = "none";
         this.traceSpanElement.classList.add("yl-document-trace-span-marker");
         this.traceSpanElement.style.display = "none";
+        this.traceCalloutElement.classList.add("yl-trace-callout");
+        this.traceCalloutElement.style.display = "none";
         this.textLayer.classList.add("yl-text-layer");
         this.selectionEl.classList.add("yl-selection-container");
         this.searchLayerEl.classList.add("yl-search-layer");
@@ -243,6 +255,41 @@ export class EditorView {
             this.syncOverlays(this.lastModel);
         } else {
             this.traceSpanElement.style.display = "none";
+        }
+    }
+
+    setTraceCallout(callout: EditorTraceCallout | null): void {
+        this.traceCallout = callout;
+        this.traceCalloutElement.textContent = "";
+        if (callout) {
+            const pointer = document.createElement("div");
+            pointer.className = "yl-trace-callout-pointer";
+            this.traceCalloutElement.appendChild(pointer);
+
+            const title = document.createElement("div");
+            title.className = "yl-trace-callout-title";
+            title.textContent = callout.title;
+            this.traceCalloutElement.appendChild(title);
+
+            const body = document.createElement("div");
+            body.className = "yl-trace-callout-body";
+            for (let i = 0; i < callout.lines.length; i++) {
+                const lineEl = document.createElement("div");
+                lineEl.className = "yl-trace-callout-line";
+                if (i === callout.activeLineOffset) {
+                    lineEl.classList.add("active");
+                } else if (i < callout.activeLineOffset) {
+                    lineEl.classList.add("done");
+                }
+                lineEl.textContent = callout.lines[i]!;
+                body.appendChild(lineEl);
+            }
+            this.traceCalloutElement.appendChild(body);
+        }
+        if (this.lastModel) {
+            this.syncOverlays(this.lastModel);
+        } else {
+            this.traceCalloutElement.style.display = "none";
         }
     }
 
@@ -661,13 +708,29 @@ export class EditorView {
             && this.highlightedSpan.line < doc.getLineCount()
             && this.highlightedSpan.endCol > this.highlightedSpan.startCol
         ) {
+            const spanTop = charHeight * this.highlightedSpan.line - scrollTop;
+            const spanLeft = charWidth * this.highlightedSpan.startCol - scrollLeft;
+            const spanWidth = charWidth * (this.highlightedSpan.endCol - this.highlightedSpan.startCol);
             this.traceSpanElement.style.display = "block";
-            this.traceSpanElement.style.top = `${charHeight * this.highlightedSpan.line - scrollTop}px`;
-            this.traceSpanElement.style.left = `${charWidth * this.highlightedSpan.startCol - scrollLeft}px`;
-            this.traceSpanElement.style.width = `${charWidth * (this.highlightedSpan.endCol - this.highlightedSpan.startCol)}px`;
+            this.traceSpanElement.style.top = `${spanTop}px`;
+            this.traceSpanElement.style.left = `${spanLeft}px`;
+            this.traceSpanElement.style.width = `${spanWidth}px`;
             this.traceSpanElement.style.height = `${charHeight}px`;
+
+            if (this.traceCallout) {
+                const maxLeft = Math.max(8, this.textLayer.clientWidth - 260);
+                const calloutLeft = Math.max(8, Math.min(spanLeft, maxLeft));
+                const pointerOffset = Math.max(14, Math.min(spanLeft + spanWidth * 0.5 - calloutLeft, 220));
+                this.traceCalloutElement.style.display = "block";
+                this.traceCalloutElement.style.top = `${spanTop + charHeight + 10}px`;
+                this.traceCalloutElement.style.left = `${calloutLeft}px`;
+                this.traceCalloutElement.style.setProperty("--callout-pointer-left", `${pointerOffset}px`);
+            } else {
+                this.traceCalloutElement.style.display = "none";
+            }
         } else {
             this.traceSpanElement.style.display = "none";
+            this.traceCalloutElement.style.display = "none";
         }
 
         this.gutter.style.transform = `translateY(${-scrollTop}px)`;

@@ -6,6 +6,19 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Highlight Each Swap Step Inside the IDE Callout Modal
+- Exported `SWAP_STEP_DURATION_MS` and `SWAP_STEP_OFFSET_MS` from `app/lib/core/engine/visualizer.ts` and reused them in `swapArrayElements` so modal timing stays locked to canvas ghost-copy timing.
+- Added `isReverse` to `PlaybackStepMeta` in `app/lib/core/playback/PlaybackController.ts` so reverse steps never trigger forward callout sub-step progression.
+- Updated `app/composables/useVisualizerEngine.ts` to advance `activeCallout.activeLineOffset` across swap modal lines (`0 -> 1 -> 2`) in sync with `SWAP_STEP_OFFSET_MS` and cancel pending timers on `resetScene`, `applyCommand`, `applySnapshot`, and `onUnmounted`.
+- Updated `app/lib/core/editor/view/EditorView.ts` and `app/assets/css/code.css` to mark completed lines with `.done` and smoothly transition active and completed step highlights.
+- Updated `tests/ui/EditorView.test.ts` and added `tests/engine/useVisualizerEngine.test.ts`. Verified `npm test` (31 files, 166 tests), `npm run typecheck`, and `npm run lint`.
+
+## 2026-12-23 — Move Floating Function Callout Box into the IDE Below Active Span
+- Removed `ECFloatingCallout.ts`, `renderFloatingCallout` from `ESRender.ts`, and `showFunctionCallout` from `visualizer.ts` (keeping the translucent file frame and animated operation status caption inside the ECS canvas).
+- Exposed `activeCallout` on `PlaybackState` in `PlaybackController.ts` and `useVisualizerEngine.ts`.
+- Rendered `.yl-trace-callout` with an upward-pointing triangle (`.yl-trace-callout-pointer`) directly below the blue highlighted operation span (`arr.swap(j, j + 1)`) inside `EditorView.ts` using safe DOM nodes (`textContent`), styled in `app/assets/css/code.css`, and wired through `EditorPanel.vue` and `app/pages/index.vue`.
+- Updated `tests/engine/Visualizer.test.ts`, added a callout regression test in `tests/ui/EditorView.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
 ## 2026-12-23 — File Frame Container, Animated Status Caption, and Floating Function Callouts
 - Added `FunctionCallContext`, `in_function`, and `fn_context` across `YTracers.ts`, `YTraceList.ts`, `Bytecode.ts` (`startLine`, `endLine` on `DEF_FN`), `Compiler.ts`, `YaslVM.ts` (optional `sourceCode`), and `runner.ts`.
 - Added `fillAlpha` on `ECRectangle` in `ECDrawable.ts` and new `ECFloatingCallout.ts` component (exported from `components/index.ts`). Updated `ESRender.ts` to render translucent rectangle fills and sharp floating function callout boxes with pointer triangles and active-line highlighting.

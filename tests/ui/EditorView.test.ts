@@ -140,4 +140,44 @@ describe('EditorView security, incremental highlighting, and DOM rendering', () 
         view.dispose();
         container.remove();
     });
+
+    it('renders floating function callout directly below the active trace span in the IDE', () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const view = new EditorView(container, {
+            highlighter: new YaslSyntaxHighlighter(),
+            presenterFactory: (v) => new EditorPresenter(v),
+        });
+        view.setCode('arr.swap(j, j + 1)');
+        view.flushRender();
+
+        view.setHighlightedSpan({ line: 0, startCol: 0, endCol: 18 });
+        view.setTraceCallout({
+            title: 'fn swap(arr, 2, 3)',
+            lines: ['let tmp = arr[i]', 'arr[i] = arr[j]', 'arr[j] = tmp'],
+            activeLineOffset: 0,
+        });
+
+        const callout = container.querySelector('.yl-trace-callout') as HTMLDivElement;
+        expect(callout.style.display).toBe('block');
+        expect(callout.querySelector('.yl-trace-callout-pointer')).not.toBeNull();
+        expect(callout.querySelector('.yl-trace-callout-title')?.textContent).toBe('fn swap(arr, 2, 3)');
+        expect(callout.querySelector('.yl-trace-callout-line.active')?.textContent).toBe('let tmp = arr[i]');
+        expect(callout.querySelectorAll('.yl-trace-callout-line.done')).toHaveLength(0);
+
+        view.setTraceCallout({
+            title: 'fn swap(arr, 2, 3)',
+            lines: ['let tmp = arr[i]', 'arr[i] = arr[j]', 'arr[j] = tmp'],
+            activeLineOffset: 2,
+        });
+        expect(callout.querySelector('.yl-trace-callout-line.active')?.textContent).toBe('arr[j] = tmp');
+        const doneLines = Array.from(callout.querySelectorAll('.yl-trace-callout-line.done')).map(el => el.textContent);
+        expect(doneLines).toEqual(['let tmp = arr[i]', 'arr[i] = arr[j]']);
+
+        view.setTraceCallout(null);
+        expect(callout.style.display).toBe('none');
+
+        view.dispose();
+        container.remove();
+    });
 });

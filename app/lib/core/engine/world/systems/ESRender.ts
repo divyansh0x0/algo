@@ -10,7 +10,6 @@ import {
     ECClipRect,
     ECCounterSlide,
     ECDrawableStyle,
-    ECFloatingCallout,
     ECOpacity,
     ECPosition,
     ECRectangle,
@@ -207,16 +206,6 @@ export class ESRender implements EntitySystem {
                 const selfAlpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
                 if (route && selfAlpha > 0.01) {
                     this.renderOrthogonalArrow(arrow, route, world, selfAlpha);
-                }
-                continue;
-            }
-
-            const callout = world.getComponent(entity, ECFloatingCallout);
-            if (callout) {
-                const selfAlpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
-                const pos = world.getComponent(entity, ECPosition);
-                if (pos && selfAlpha > 0.01) {
-                    this.renderFloatingCallout(callout, pos, world, selfAlpha);
                 }
                 continue;
             }
@@ -457,80 +446,6 @@ export class ESRender implements EntitySystem {
             this.ctx.textAlign = route.labelAlign;
             this.ctx.textBaseline = route.labelBaseline;
             this.ctx.fillText(label, route.labelPos.x, route.labelPos.y);
-        }
-
-        this.ctx.restore();
-    }
-
-    private renderFloatingCallout(
-        callout: ECFloatingCallout,
-        pos: ECPosition,
-        world: World,
-        selfAlpha: number,
-    ): void {
-        const w = callout.width;
-        const h = callout.height;
-        const left = pos.x - w * 0.5;
-        const top = pos.y - h * 0.5;
-        const bottom = pos.y + h * 0.5;
-        const primaryHex = ThemeManager.color("primary").hex;
-        const surfaceHex = ThemeManager.color("surface").hex;
-        const textHex = ThemeManager.color("textPrimary").hex;
-        const mutedHex = ThemeManager.color("textSecondary").hex;
-
-        this.ctx.save();
-        this.ctx.globalAlpha *= selfAlpha;
-
-        // Sharp pointer triangle pointing down toward the highlighted blue active box.
-        const targetPos = world.getComponent(callout.targetEntity, ECPosition);
-        const targetAabb = world.getComponent(callout.targetEntity, ECAxisAlignedBoundingBox);
-        if (targetPos && targetAabb) {
-            const tipX = Math.max(left + 18, Math.min(left + w - 18, targetPos.x));
-            const isAbove = bottom <= targetPos.y;
-            const baseY = isAbove ? bottom : top;
-            const tipY = isAbove ? baseY + 10 : baseY - 10;
-
-            this.ctx.beginPath();
-            this.ctx.moveTo(tipX - 8, baseY);
-            this.ctx.lineTo(tipX, tipY);
-            this.ctx.lineTo(tipX + 8, baseY);
-            this.ctx.closePath();
-            this.ctx.fillStyle = surfaceHex;
-            this.ctx.fill();
-            this.ctx.strokeStyle = primaryHex;
-            this.ctx.lineWidth = 1;
-            this.ctx.stroke();
-        }
-
-        // Main sharp callout frame.
-        this.ctx.fillStyle = surfaceHex;
-        this.ctx.fillRect(left, top, w, h);
-        this.ctx.strokeStyle = primaryHex;
-        this.ctx.lineWidth = 1;
-        this.ctx.strokeRect(left, top, w, h);
-
-        // Title bar showing function signature.
-        this.ctx.font = 'bold 11px "JetBrains Mono", monospace';
-        this.ctx.fillStyle = primaryHex;
-        this.ctx.textAlign = "left";
-        this.ctx.textBaseline = "middle";
-        this.ctx.fillText(callout.title, left + 10, top + 13);
-
-        // Body code lines with active line tinted.
-        this.ctx.font = '11px "JetBrains Mono", monospace';
-        for (let i = 0; i < callout.lines.length; i++) {
-            const lineY = top + 26 + i * callout.lineHeight + callout.lineHeight * 0.5;
-            if (i === callout.activeLineOffset) {
-                this.ctx.save();
-                this.ctx.globalAlpha *= 0.16;
-                this.ctx.fillStyle = primaryHex;
-                this.ctx.fillRect(left + 1, lineY - callout.lineHeight * 0.5, w - 2, callout.lineHeight);
-                this.ctx.restore();
-                this.ctx.fillStyle = primaryHex;
-            } else {
-                this.ctx.fillStyle = i === 0 ? textHex : mutedHex;
-            }
-            this.ctx.fillText(callout.lines[i]!, left + 10, lineY);
         }
 
         this.ctx.restore();

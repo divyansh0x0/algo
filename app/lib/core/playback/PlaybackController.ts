@@ -5,6 +5,7 @@ import type { TraceSpan, YTracer } from "../yasl/tracer/YTracers";
 export interface PlaybackStepMeta {
     description: string;
     inFunction?: boolean;
+    isReverse?: boolean;
     fnCallout?: {
         target: ValueTarget;
         spec: FunctionCalloutSpec;
@@ -24,6 +25,7 @@ export interface PlaybackState {
     speed: number;
     activeLine: number | null;
     activeSpan: TraceSpan | null;
+    activeCallout: FunctionCalloutSpec | null;
     hasVisuals: boolean;
 }
 
@@ -62,6 +64,7 @@ export class PlaybackController {
             speed: this.speed,
             activeLine: snapshot ? snapshot.line : null,
             activeSpan: snapshot?.span ?? null,
+            activeCallout: snapshot?.fnCallout?.spec ?? null,
             hasVisuals: snapshot ? snapshot.vars.length > 0 : false,
         };
     }
@@ -208,6 +211,7 @@ export class PlaybackController {
         this.sink.applyCommand(snapshot.reverseCommand, {
             description: prev ? prev.description : "",
             inFunction: prev?.inFunction,
+            isReverse: true,
             fnCallout: prev?.fnCallout,
         });
     }

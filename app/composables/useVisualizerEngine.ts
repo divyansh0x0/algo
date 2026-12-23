@@ -1,5 +1,12 @@
 import { computed, onUnmounted, ref } from 'vue';
-import { Visualizer, type VisualCommand, type VisualMemoryVar, type World } from '../lib/core/engine';
+import {
+    SWAP_STEP_OFFSET_MS,
+    Visualizer,
+    type FunctionCalloutSpec,
+    type VisualCommand,
+    type VisualMemoryVar,
+    type World,
+} from '../lib/core/engine';
 import { PlaybackController, type PlaybackState } from '../lib/core/playback/PlaybackController';
 import type { YTracer } from '../lib/core/yasl/tracer/YTracers';
 
@@ -7,6 +14,29 @@ export const PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2, 4] as const;
 
 export function useVisualizerEngine() {
     const visualizer = new Visualizer();
+    const calloutOverride = ref<FunctionCalloutSpec | null>(null);
+    let calloutTimers: ReturnType<typeof setTimeout>[] = [];
+
+    function clearCalloutTimers() {
+        for (const timer of calloutTimers) {
+            clearTimeout(timer);
+        }
+        calloutTimers = [];
+        calloutOverride.value = null;
+    }
+
+    function scheduleCalloutSteps(spec: FunctionCalloutSpec, baseDelayMs: number) {
+        for (let step = 1; step < spec.lines.length; step++) {
+            const timer = setTimeout(() => {
+                calloutOverride.value = {
+                    title: spec.title,
+                    lines: [...spec.lines],
+                    activeLineOffset: step,
+                };
+            }, baseDelayMs + step * SWAP_STEP_OFFSET_MS);
+            calloutTimers.push(timer);
+        }
+    }
 
     const state = ref<PlaybackState>({
         currentStep: -1,
@@ -15,14 +45,17 @@ export function useVisualizerEngine() {
         speed: 1,
         activeLine: null,
         activeSpan: null,
+        activeCallout: null,
         hasVisuals: false,
     });
 
     const controller = new PlaybackController({
         resetScene() {
+            clearCalloutTimers();
             visualizer.resetScene();
         },
         applyCommand(command: VisualCommand, meta) {
+            clearCalloutTimers();
             visualizer.clearTransientDecorations();
             let focusDelay = 0;
 
@@ -70,6 +103,9 @@ export function useVisualizerEngine() {
                         [],
                         { useTempBox: command.useTempBox, delayMs: focusDelay },
                     );
+                    if (!meta?.isReverse && command.useTempBox && meta?.fnCallout?.spec && meta.fnCallout.spec.lines.length > 1) {
+                        scheduleCalloutSteps(meta.fnCallout.spec, focusDelay);
+                    }
                     break;
                 }
                 case 'highlight': {
@@ -90,14 +126,12 @@ export function useVisualizerEngine() {
             if (command.highlights) {
                 visualizer.setHighlights(command.highlights);
             }
-            if (meta?.fnCallout) {
-                visualizer.showFunctionCallout(meta.fnCallout.target, meta.fnCallout.spec, focusDelay);
-            }
             if (meta?.description) {
                 visualizer.setOperationStatus(meta.description, focusDelay);
             }
         },
         applySnapshot(vars: VisualMemoryVar[], meta) {
+            clearCalloutTimers();
             visualizer.applySnapshot(vars);
             if (meta?.description) {
                 visualizer.setOperationStatus(meta.description, 0);
@@ -114,6 +148,7 @@ export function useVisualizerEngine() {
     const isPlaying = computed(() => state.value.isPlaying);
     const activeLine = computed(() => state.value.activeLine);
     const activeSpan = computed(() => state.value.activeSpan);
+    const activeCallout = computed(() => calloutOverride.value ?? state.value.activeCallout);
     const currentStep = computed(() => state.value.currentStep);
     const totalSteps = computed(() => state.value.totalSteps);
     const speed = computed(() => state.value.speed);
@@ -183,6 +218,7 @@ export function useVisualizerEngine() {
     }
 
     onUnmounted(() => {
+        clearCalloutTimers();
         unsubscribe();
         controller.dispose();
     });
@@ -193,6 +229,7 @@ export function useVisualizerEngine() {
         isPlaying,
         activeLine,
         activeSpan,
+        activeCallout,
         currentStep,
         totalSteps,
         speed,
