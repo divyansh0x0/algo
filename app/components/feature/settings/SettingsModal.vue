@@ -20,8 +20,20 @@ const TABS: { id: SettingsTabId; label: string }[] = [
 const settingsStore = useSettings();
 const themeManager = useThemeManager();
 const activeTab = ref<SettingsTabId>('theme');
+const slideDirection = ref<'forward' | 'backward'>('forward');
 
 const activeTabLabel = computed(() => TABS.find((t) => t.id === activeTab.value)?.label ?? 'Settings');
+const reducedMotion = computed(() => settingsStore.settings.value.visualizer.reducedMotion);
+const modalDuration = computed(() => (reducedMotion.value ? 0 : { enter: 190, leave: 120 }));
+const tabTransitionName = computed(() => (slideDirection.value === 'forward' ? 'settings-tab-next' : 'settings-tab-prev'));
+
+function selectTab(nextTab: SettingsTabId) {
+    if (nextTab === activeTab.value) return;
+    const prevIndex = TABS.findIndex((t) => t.id === activeTab.value);
+    const nextIndex = TABS.findIndex((t) => t.id === nextTab);
+    slideDirection.value = nextIndex >= prevIndex ? 'forward' : 'backward';
+    activeTab.value = nextTab;
+}
 
 function handleKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && settingsStore.drawerOpen.value) {
@@ -47,31 +59,30 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div v-if="settingsStore.drawerOpen.value" class="modal-root" role="dialog" aria-modal="true" aria-label="Settings">
-        <div class="modal-backdrop" @click="settingsStore.closeDrawer" />
-        <div class="modal-panel">
-            <aside class="modal-sidebar">
-                <p class="sidebar-label">Settings</p>
-                <nav class="sidebar-nav" role="tablist" aria-label="Settings sections">
-                    <button
-                        v-for="tab in TABS"
-                        :key="tab.id"
-                        type="button"
-                        role="tab"
-                        class="nav-item"
-                        :class="{ active: activeTab === tab.id }"
-                        :aria-selected="activeTab === tab.id"
-                        @click="activeTab = tab.id"
-                    >
-                        {{ tab.label }}
-                    </button>
-                </nav>
-            </aside>
+    <Transition name="settings-modal" :duration="modalDuration">
+        <div v-if="settingsStore.drawerOpen.value" class="modal-root" role="dialog" aria-modal="true" aria-label="Settings">
+            <div class="modal-backdrop" @click="settingsStore.closeDrawer" />
+            <div class="modal-panel">
+                <aside class="modal-sidebar">
+                    <p class="sidebar-label">Settings</p>
+                    <nav class="sidebar-nav" role="tablist" aria-label="Settings sections">
+                        <button
+                            v-for="tab in TABS"
+                            :key="tab.id"
+                            type="button"
+                            role="tab"
+                            class="nav-item"
+                            :class="{ active: activeTab === tab.id }"
+                            :aria-selected="activeTab === tab.id"
+                            @click="selectTab(tab.id)"
+                        >
+                            {{ tab.label }}
+                        </button>
+                    </nav>
+                </aside>
 
-            <section class="modal-content">
-                <header class="content-header">
-                    <h2 class="content-title">{{ activeTabLabel }}</h2>
-                    <div class="close-group">
+                <section class="modal-content">
+                    <div class="close-anchor">
                         <FlatButton
                             variant="ghost"
                             icon="close"
@@ -80,65 +91,73 @@ onBeforeUnmount(() => {
                             @click="settingsStore.closeDrawer"
                         />
                     </div>
-                </header>
 
-                <div class="content-body">
-                    <SettingsThemeTab
-                        v-if="activeTab === 'theme'"
-                        :mode="settingsStore.settings.value.theme.mode"
-                        :resolved-base="themeManager.themeType.value"
-                        :accent="settingsStore.settings.value.theme.accent"
-                        :active-preset-id="settingsStore.settings.value.theme.activePresetId"
-                        :effective-syntax="settingsStore.effectiveSyntax.value"
-                        :presets="settingsStore.allPresets.value"
-                        @update:mode="settingsStore.setThemeMode"
-                        @update:accent="settingsStore.setAccent"
-                        @update:syntax="settingsStore.setSyntaxColor"
-                        @reset-syntax="settingsStore.resetSyntaxColors"
-                        @apply-preset="settingsStore.applyPreset"
-                        @save-preset="settingsStore.saveCustomPreset"
-                        @rename-preset="settingsStore.renameCustomPreset"
-                        @delete-preset="settingsStore.deleteCustomPreset"
-                    />
+                    <Transition :name="tabTransitionName" mode="out-in">
+                        <div :key="activeTab" class="content-pane">
+                            <header class="content-header">
+                                <h2 class="content-title">{{ activeTabLabel }}</h2>
+                            </header>
 
-                    <SettingsEditorTab
-                        v-else-if="activeTab === 'editor'"
-                        :ui-font="settingsStore.settings.value.uiFont"
-                        :editor="settingsStore.settings.value.editor"
-                        :syntax-style="settingsStore.settings.value.syntaxStyle"
-                        :target-language="settingsStore.settings.value.targetLanguage"
-                        @update:ui-font="settingsStore.setUiFont"
-                        @update:editor="settingsStore.updateEditor"
-                        @update:syntax-style="settingsStore.setSyntaxStyle"
-                        @update:target-language="settingsStore.setTargetLanguage"
-                    />
+                            <div class="content-body">
+                                <SettingsThemeTab
+                                    v-if="activeTab === 'theme'"
+                                    :mode="settingsStore.settings.value.theme.mode"
+                                    :resolved-base="themeManager.themeType.value"
+                                    :accent="settingsStore.settings.value.theme.accent"
+                                    :active-preset-id="settingsStore.settings.value.theme.activePresetId"
+                                    :effective-syntax="settingsStore.effectiveSyntax.value"
+                                    :presets="settingsStore.allPresets.value"
+                                    @update:mode="settingsStore.setThemeMode"
+                                    @update:accent="settingsStore.setAccent"
+                                    @update:syntax="settingsStore.setSyntaxColor"
+                                    @reset-syntax="settingsStore.resetSyntaxColors"
+                                    @apply-preset="settingsStore.applyPreset"
+                                    @save-preset="settingsStore.saveCustomPreset"
+                                    @rename-preset="settingsStore.renameCustomPreset"
+                                    @delete-preset="settingsStore.deleteCustomPreset"
+                                />
 
-                    <SettingsVisualizerTab
-                        v-else-if="activeTab === 'visualizer'"
-                        :visualizer="settingsStore.settings.value.visualizer"
-                        @update:visualizer="settingsStore.updateVisualizer"
-                    />
+                                <SettingsEditorTab
+                                    v-else-if="activeTab === 'editor'"
+                                    :ui-font="settingsStore.settings.value.uiFont"
+                                    :editor="settingsStore.settings.value.editor"
+                                    :syntax-style="settingsStore.settings.value.syntaxStyle"
+                                    :target-language="settingsStore.settings.value.targetLanguage"
+                                    @update:ui-font="settingsStore.setUiFont"
+                                    @update:editor="settingsStore.updateEditor"
+                                    @update:syntax-style="settingsStore.setSyntaxStyle"
+                                    @update:target-language="settingsStore.setTargetLanguage"
+                                />
 
-                    <SettingsKeysTab
-                        v-else-if="activeTab === 'keys'"
-                        :preset="settingsStore.settings.value.keybindings.preset"
-                        :overrides="settingsStore.settings.value.keybindings.overrides"
-                        @update:preset="settingsStore.setKeybindingPreset"
-                        @set-override="settingsStore.setKeybindingOverride"
-                        @clear-override="settingsStore.clearKeybindingOverride"
-                        @reset-keys="settingsStore.resetKeybindings"
-                    />
+                                <SettingsVisualizerTab
+                                    v-else-if="activeTab === 'visualizer'"
+                                    :visualizer="settingsStore.settings.value.visualizer"
+                                    @update:visualizer="settingsStore.updateVisualizer"
+                                />
 
-                    <SettingsDataTab
-                        v-else
-                        :export-json="settingsStore.exportJson"
-                        :import-json="settingsStore.importJson"
-                        @reset-all="settingsStore.resetAll"
-                    />
-                </div>
-            </section>
+                                <SettingsKeysTab
+                                    v-else-if="activeTab === 'keys'"
+                                    :preset="settingsStore.settings.value.keybindings.preset"
+                                    :overrides="settingsStore.settings.value.keybindings.overrides"
+                                    @update:preset="settingsStore.setKeybindingPreset"
+                                    @set-override="settingsStore.setKeybindingOverride"
+                                    @clear-override="settingsStore.clearKeybindingOverride"
+                                    @reset-keys="settingsStore.resetKeybindings"
+                                />
+
+                                <SettingsDataTab
+                                    v-else
+                                    :export-json="settingsStore.exportJson"
+                                    :import-json="settingsStore.importJson"
+                                    @reset-all="settingsStore.resetAll"
+                                />
+                            </div>
+                        </div>
+                    </Transition>
+                </section>
+            </div>
         </div>
-    </div>
+    </Transition>
 </template>
 
 <style scoped>
@@ -225,18 +244,35 @@ onBeforeUnmount(() => {
 }
 
 .modal-content {
+    position: relative;
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
     background-color: var(--color-surface);
+    overflow: hidden;
+}
+
+.close-anchor {
+    position: absolute;
+    top: var(--spacing-md);
+    right: var(--spacing-lg);
+    z-index: 2;
+}
+
+.content-pane {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    will-change: transform, opacity;
 }
 
 .content-header {
-    padding: var(--spacing-md) var(--spacing-lg) var(--spacing-sm);
+    padding: var(--spacing-md) calc(var(--spacing-lg) + 40px) var(--spacing-sm) var(--spacing-lg);
     display: flex;
     align-items: center;
-    justify-content: space-between;
     flex-shrink: 0;
 }
 
@@ -247,16 +283,63 @@ onBeforeUnmount(() => {
     color: var(--color-on-surface);
 }
 
-.close-group {
-    display: flex;
-    align-items: center;
-}
-
 .content-body {
     flex: 1;
-    min-height: 0;
-    overflow-y: auto;
     padding: var(--spacing-sm) var(--spacing-lg) var(--spacing-lg);
+}
+
+/* Modal backdrop fade + springy scale */
+.settings-modal-enter-active .modal-backdrop,
+.settings-modal-leave-active .modal-backdrop {
+    transition: opacity var(--spring-exit-duration) ease;
+}
+
+.settings-modal-enter-from .modal-backdrop,
+.settings-modal-leave-to .modal-backdrop {
+    opacity: 0;
+}
+
+.settings-modal-enter-active .modal-panel {
+    transition: transform var(--spring-duration) var(--spring-ease),
+        opacity var(--spring-exit-duration) ease;
+    will-change: transform, opacity;
+}
+
+.settings-modal-leave-active .modal-panel {
+    transition: transform var(--spring-exit-duration) var(--spring-exit-ease),
+        opacity var(--spring-exit-duration) ease;
+    will-change: transform, opacity;
+}
+
+.settings-modal-enter-from .modal-panel,
+.settings-modal-leave-to .modal-panel {
+    opacity: 0;
+    transform: scale(0.92);
+}
+
+/* Right-side section scroll slide matching tab order */
+.settings-tab-next-enter-active,
+.settings-tab-prev-enter-active {
+    transition: transform var(--spring-duration) var(--spring-ease),
+        opacity var(--spring-exit-duration) ease;
+}
+
+.settings-tab-next-leave-active,
+.settings-tab-prev-leave-active {
+    transition: transform var(--spring-exit-duration) var(--spring-exit-ease),
+        opacity var(--spring-exit-duration) ease;
+}
+
+.settings-tab-next-enter-from,
+.settings-tab-prev-leave-to {
+    opacity: 0;
+    transform: translateY(28px);
+}
+
+.settings-tab-next-leave-to,
+.settings-tab-prev-enter-from {
+    opacity: 0;
+    transform: translateY(-28px);
 }
 
 @media (max-width: 640px) {
@@ -291,12 +374,27 @@ onBeforeUnmount(() => {
         padding: 6px 10px;
     }
 
+    .close-anchor {
+        top: var(--spacing-sm);
+        right: var(--spacing-md);
+    }
+
     .content-header {
-        padding: var(--spacing-sm) var(--spacing-md);
+        padding: var(--spacing-sm) calc(var(--spacing-md) + 40px) var(--spacing-sm) var(--spacing-md);
     }
 
     .content-body {
         padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);
+    }
+
+    .settings-tab-next-enter-from,
+    .settings-tab-prev-leave-to {
+        transform: translateX(28px);
+    }
+
+    .settings-tab-next-leave-to,
+    .settings-tab-prev-enter-from {
+        transform: translateX(-28px);
     }
 }
 </style>

@@ -1,16 +1,4 @@
 <script lang="ts" setup>
-import FlatButton from '../ui/FlatButton.vue';
-import { ThemeMode } from '../../lib/core/engine/theme';
-
-const themeManager = useThemeManager();
-
-function toggleTheme() {
-    if (themeManager.themeType.value === 'light') {
-        themeManager.setThemeMode(ThemeMode.DARK);
-    } else {
-        themeManager.setThemeMode(ThemeMode.LIGHT);
-    }
-}
 </script>
 
 <template>
@@ -22,13 +10,6 @@ function toggleTheme() {
         <div class="header-controls">
             <slot name="controls" />
             <slot name="settings" />
-            <FlatButton
-                variant="ghost"
-                :icon="themeManager.themeType.value === 'light' ? 'moon' : 'sun'"
-                :aria-label="themeManager.themeType.value === 'light' ? 'Switch to dark theme' : 'Switch to light theme'"
-                :tooltip="themeManager.themeType.value === 'light' ? 'Dark theme' : 'Light theme'"
-                @click="toggleTheme"
-            />
         </div>
     </header>
 </template>

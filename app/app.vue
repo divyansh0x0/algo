@@ -2,7 +2,7 @@
 import AppLayout from './components/layout/AppLayout.vue';
 import AppHeader from './components/layout/AppHeader.vue';
 import FlatButton from './components/ui/FlatButton.vue';
-import SettingsDrawer from './components/feature/settings/SettingsDrawer.vue';
+import SettingsModal from './components/feature/settings/SettingsModal.vue';
 
 const settingsStore = useSettings();
 </script>
@@ -24,7 +24,7 @@ const settingsStore = useSettings();
         </template>
 
         <NuxtPage />
-        <SettingsDrawer />
+        <SettingsModal />
     </AppLayout>
 </template>
 
