@@ -43,6 +43,7 @@ export function useVisualizerEngine() {
         totalSteps: 0,
         isPlaying: false,
         speed: 1,
+        skipDetailedSteps: false,
         activeLine: null,
         activeSpan: null,
         activeCallout: null,
@@ -128,6 +129,63 @@ export function useVisualizerEngine() {
                     );
                     break;
                 }
+                case 'batch': {
+                    for (const sub of command.commands) {
+                        switch (sub.kind) {
+                            case 'setVar':
+                                visualizer.setVariable(
+                                    sub.name,
+                                    sub.value,
+                                    sub.isScalar,
+                                    sub.scopeDepth,
+                                    sub.activePaths,
+                                    { focusCamera: false },
+                                );
+                                break;
+                            case 'removeVar':
+                                visualizer.removeVariable(sub.name);
+                                break;
+                            case 'slideVar':
+                                visualizer.animateCounterSlide(sub.name, sub.fromValue, sub.toValue, 0);
+                                break;
+                            case 'copyValue':
+                                visualizer.animateCopy(sub.from, sub.to, sub.value, {
+                                    delayMs: 0,
+                                    writeDestination: sub.writeDestination,
+                                    restoreDestinationValue: sub.restoreDestinationValue,
+                                });
+                                break;
+                            case 'swapArray':
+                                visualizer.swapArrayElements(sub.name, sub.index1, sub.index2, [], {
+                                    useTempBox: sub.useTempBox,
+                                    delayMs: 0,
+                                });
+                                break;
+                            case 'setGraph':
+                                visualizer.setGraph(sub.name, sub.snapshot, {
+                                    activeNode: sub.activeNode,
+                                    activeEdge: sub.activeEdge,
+                                    operationLabel: sub.operationLabel,
+                                    focusCamera: false,
+                                });
+                                break;
+                            case 'traverseGraph':
+                                visualizer.animateGraphTraverse(
+                                    sub.name,
+                                    sub.from,
+                                    sub.to,
+                                    sub.operation,
+                                    sub.snapshot,
+                                    { focusCamera: false },
+                                );
+                                break;
+                        }
+                    }
+                    for (const link of command.indexLinks ?? []) {
+                        visualizer.showIndexLinks(link, 0, false);
+                    }
+                    break;
+                }
                 case 'highlight': {
                     if (command.indexLink) {
                         const targets = [
@@ -172,6 +230,7 @@ export function useVisualizerEngine() {
     const currentStep = computed(() => state.value.currentStep);
     const totalSteps = computed(() => state.value.totalSteps);
     const speed = computed(() => state.value.speed);
+    const skipDetailedSteps = computed(() => state.value.skipDetailedSteps);
     const stepLabel = computed(() => {
         if (state.value.totalSteps === 0) return '0 / 0';
         const shown = Math.max(0, state.value.currentStep + 1);
@@ -234,6 +293,14 @@ export function useVisualizerEngine() {
         controller.setSpeed(nextSpeed);
     }
 
+    function setSkipDetailedSteps(enabled: boolean) {
+        controller.setSkipDetailedSteps(enabled);
+    }
+
+    function toggleSkipDetailedSteps() {
+        controller.setSkipDetailedSteps(!state.value.skipDetailedSteps);
+    }
+
     function setShowArrayIndices(show: boolean) {
         visualizer.setShowArrayIndices(show);
     }
@@ -258,6 +325,7 @@ export function useVisualizerEngine() {
         currentStep,
         totalSteps,
         speed,
+        skipDetailedSteps,
         stepLabel,
         canStepBack,
         canStepForward,
@@ -274,6 +342,8 @@ export function useVisualizerEngine() {
         reset,
         clear,
         setSpeed,
+        setSkipDetailedSteps,
+        toggleSkipDetailedSteps,
         setShowArrayIndices,
         setShowDebugHud,
     };

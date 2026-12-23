@@ -91,6 +91,12 @@ export type VisualCommand =
         highlights?: ArrayHighlightState[];
     }
     | {
+        kind: "batch";
+        commands: VisualCommand[];
+        indexLinks?: IndexLinkSpec[];
+        highlights?: ArrayHighlightState[];
+    }
+    | {
         kind: "none";
         highlights?: ArrayHighlightState[];
     };
@@ -167,6 +173,8 @@ function describeCommand(command: VisualCommand, trace: YTracer): string {
             const expr = link.indexExpr ? `${link.indexExpr} = ${link.index}` : String(link.index);
             return `Read ${link.arrayName}[${expr}]`;
         }
+        case "batch":
+            return `Step (${command.commands.length} updates)`;
         case "none":
             return "";
     }
@@ -765,4 +773,112 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
     }
 
     return snapshots;
+}
+
+function mergeHighlights(list: ArrayHighlightState[][]): ArrayHighlightState[] {
+    const byName = new Map<string, Set<string>>();
+    const pathMap = new Map<string, number[]>();
+    for (const group of list) {
+        for (const hl of group) {
+            let keys = byName.get(hl.name);
+            if (!keys) {
+                keys = new Set();
+                byName.set(hl.name, keys);
+            }
+            for (const path of hl.paths ?? []) {
+                const k = path.length === 0 ? "" : path.join(".");
+                keys.add(k);
+                pathMap.set(`${hl.name}:${k}`, path);
+            }
+        }
+    }
+    const merged: ArrayHighlightState[] = [];
+    for (const [name, keys] of byName.entries()) {
+        const paths = Array.from(keys).map(k => pathMap.get(`${name}:${k}`) ?? []);
+        merged.push({ name, paths });
+    }
+    return merged;
+}
+
+function formatDescriptions(descriptions: string[], fallback: string): string {
+    if (descriptions.length === 0) return fallback;
+    if (descriptions.length === 1) return descriptions[0]!;
+    if (descriptions.length === 2) return `${descriptions[0]} and ${descriptions[1]}`;
+    return `${descriptions.slice(0, -1).join(", ")}, and ${descriptions[descriptions.length - 1]}`;
+}
+
+export function groupSnapshotsByStep(rawSnapshots: VisualSceneSnapshot[]): VisualSceneSnapshot[] {
+    const grouped: VisualSceneSnapshot[] = [];
+    let i = 0;
+
+    while (i < rawSnapshots.length) {
+        const first = rawSnapshots[i]!;
+        const group: VisualSceneSnapshot[] = [first];
+        let j = i + 1;
+        while (j < rawSnapshots.length) {
+            const next = rawSnapshots[j]!;
+            const sameLine = next.line === first.line && Boolean(next.inFunction) === Boolean(first.inFunction);
+            if (!sameLine) break;
+            group.push(next);
+            j++;
+        }
+        i = j;
+
+        const commands: VisualCommand[] = [];
+        const indexLinks: IndexLinkSpec[] = [];
+        const highlightLists: ArrayHighlightState[][] = [];
+        const descriptions: string[] = [];
+        let primary: VisualSceneSnapshot | undefined;
+
+        for (const snap of group) {
+            if (snap.command.highlights && snap.command.highlights.length > 0) {
+                highlightLists.push(snap.command.highlights);
+            }
+            if (snap.command.kind === "highlight") {
+                if (snap.command.indexLink) {
+                    indexLinks.push(snap.command.indexLink);
+                }
+                continue;
+            }
+            if (snap.command.kind === "none") {
+                continue;
+            }
+            if (snap.command.kind === "setVar" && snap.command.indexLink) {
+                indexLinks.push(snap.command.indexLink);
+            }
+            commands.push(snap.command);
+            if (!primary) primary = snap;
+            if (snap.description && !descriptions.includes(snap.description)) {
+                descriptions.push(snap.description);
+            }
+        }
+
+        // Skip detailed read-only groups that made no memory change.
+        if (commands.length === 0) {
+            continue;
+        }
+
+        const last = group[group.length - 1]!;
+        const mergedHighlights = mergeHighlights(highlightLists);
+        const description = formatDescriptions(descriptions, primary?.description ?? last.description);
+
+        grouped.push({
+            stepIndex: grouped.length,
+            line: first.line,
+            span: primary?.span ?? first.span,
+            description,
+            inFunction: first.inFunction,
+            fnCallout: primary?.fnCallout ?? last.fnCallout,
+            command: {
+                kind: "batch",
+                commands,
+                indexLinks,
+                highlights: mergedHighlights,
+            },
+            reverseCommand: { kind: "none", highlights: [] },
+            vars: last.vars,
+        });
+    }
+
+    return grouped;
 }

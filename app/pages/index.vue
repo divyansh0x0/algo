@@ -7,6 +7,7 @@ import { PLAYBACK_SPEEDS, useVisualizerEngine } from '../composables/useVisualiz
 import FlatButton from '../components/ui/FlatButton.vue';
 import FlatSelect from '../components/ui/FlatSelect.vue';
 import FlatSlider from '../components/ui/FlatSlider.vue';
+import FlatToggle from '../components/ui/FlatToggle.vue';
 import FlatTooltip from '../components/ui/FlatTooltip.vue';
 import SplitPane from '../components/ui/SplitPane.vue';
 import LoadingState from '../components/ui/LoadingState.vue';
@@ -190,6 +191,17 @@ function onSeek(next: number) {
                         </template>
 
                         <template #speed>
+                            <FlatTooltip text="Skip detailed read/write steps and show full changes together">
+                                <label class="summary-toggle">
+                                    <span class="summary-toggle-label">Summary</span>
+                                    <FlatToggle
+                                        :model-value="playback.skipDetailedSteps.value"
+                                        aria-label="Skip detailed read and write steps"
+                                        :disabled="!playback.hasSteps.value"
+                                        @update:model-value="playback.setSkipDetailedSteps"
+                                    />
+                                </label>
+                            </FlatTooltip>
                             <FlatTooltip text="Playback speed">
                                 <FlatSelect
                                     :model-value="playback.speed.value"
@@ -260,5 +272,19 @@ function onSeek(next: number) {
 
 .seek-tooltip {
     width: 100%;
+}
+
+.summary-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    cursor: pointer;
+    user-select: none;
+}
+
+.summary-toggle-label {
+    font-size: var(--font-size-xs);
+    color: var(--color-on-surface-variant);
+    white-space: nowrap;
 }
 </style>

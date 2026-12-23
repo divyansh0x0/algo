@@ -493,29 +493,47 @@ export class ESRender implements EntitySystem {
         const endX = posB.x - ux * radiusB;
         const endY = posB.y - uy * radiusB;
 
-        const strokeColor = edge.highlighted
-            ? ThemeManager.color("primary").hex
-            : ThemeManager.color("border").hex;
-        const lineWidth = edge.highlighted ? edge.lineWidth + 1 : edge.lineWidth;
+        const borderColor = ThemeManager.color("border").hex;
+        const primaryColor = ThemeManager.color("primary").hex;
+        const progress = edge.highlighted ? Math.max(0, Math.min(1, edge.highlightProgress)) : 0;
 
         this.ctx.save();
         this.ctx.globalAlpha *= edgeAlpha;
-        this.ctx.strokeStyle = strokeColor;
-        this.ctx.lineWidth = lineWidth;
         this.ctx.lineCap = "round";
 
-        // Draw the edge line first so highlight never covers the weight or operation text block.
+        // Base edge line underneath everything.
+        this.ctx.strokeStyle = borderColor;
+        this.ctx.lineWidth = edge.lineWidth;
         this.ctx.beginPath();
         this.ctx.moveTo(startX, startY);
         this.ctx.lineTo(endX, endY);
         this.ctx.stroke();
 
-        // Directed arrowhead on the destination circle rim.
+        // Progressive highlight stroke flowing from one rim to the other.
+        if (edge.highlighted && progress > 0) {
+            const hStartX = edge.highlightFromStart ? startX : endX;
+            const hStartY = edge.highlightFromStart ? startY : endY;
+            const hEndX = edge.highlightFromStart ? endX : startX;
+            const hEndY = edge.highlightFromStart ? endY : startY;
+            const curX = hStartX + (hEndX - hStartX) * progress;
+            const curY = hStartY + (hEndY - hStartY) * progress;
+
+            this.ctx.strokeStyle = primaryColor;
+            this.ctx.lineWidth = edge.lineWidth + 1;
+            this.ctx.beginPath();
+            this.ctx.moveTo(hStartX, hStartY);
+            this.ctx.lineTo(curX, curY);
+            this.ctx.stroke();
+        }
+
+        // Directed arrowhead on the destination circle rim (lights up when color arrives).
         if (edge.directed) {
             const perpX = -uy;
             const perpY = ux;
             const headLen = 9;
             const headHalfWidth = 5;
+            this.ctx.strokeStyle = edge.highlighted && progress >= 0.92 ? primaryColor : borderColor;
+            this.ctx.lineWidth = edge.highlighted && progress >= 0.92 ? edge.lineWidth + 1 : edge.lineWidth;
             this.ctx.beginPath();
             this.ctx.moveTo(endX - ux * headLen + perpX * headHalfWidth, endY - uy * headLen + perpY * headHalfWidth);
             this.ctx.lineTo(endX, endY);

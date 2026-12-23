@@ -1,6 +1,7 @@
 import type { Color } from "../../utils/Color";
 import { lerpColor } from "../../utils/Lerp";
 import { ECBackgroundColor, ECBorderColor, ECTextColor } from "../components/ECColor";
+import { ECGraphEdge, ECGraphEdgeHighlightTransition } from "../components/ECGraphEdge";
 import { ECColorTransition, ECColorTransitionType } from "../components/ECTransition";
 import type { World } from "../World";
 import type { EntitySystem } from "./EntitySystem";
@@ -12,6 +13,26 @@ export class TransitionSystem implements EntitySystem {
 
     update(dt: number, world: World): void {
         for (const entity of world.getEntities()) {
+            const edgeTransition = world.getComponent(entity, ECGraphEdgeHighlightTransition);
+            if (edgeTransition) {
+                const edge = world.getComponent(entity, ECGraphEdge);
+                if (!edge) {
+                    world.removeComponent(entity, ECGraphEdgeHighlightTransition);
+                } else if (edgeTransition.delayMs > 0) {
+                    edgeTransition.delayMs = Math.max(0, edgeTransition.delayMs - dt);
+                } else {
+                    edgeTransition.elapsedTimeMs += dt;
+                    const t = Math.min(edgeTransition.elapsedTimeMs / Math.max(1, edgeTransition.durationMs), 1);
+                    edge.highlightProgress = edgeTransition.easing(t);
+                    if (t >= 1) {
+                        edge.highlightProgress = 1;
+                        const onComplete = edgeTransition.onComplete;
+                        world.removeComponent(entity, ECGraphEdgeHighlightTransition);
+                        onComplete?.();
+                    }
+                }
+            }
+
             const transition = world.getComponent(entity, ECColorTransition);
             if (!transition) continue;
 

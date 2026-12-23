@@ -155,6 +155,45 @@ describe('visualizerAdapter memory space commands and snapshots', () => {
         controller.dispose();
     });
 
+    it('groups detailed read/write steps into batch commands when skipDetailedSteps is enabled', () => {
+        const sink = {
+            resetScene: vi.fn(),
+            applyCommand: vi.fn(),
+            applySnapshot: vi.fn(),
+        };
+        const result = compileAndRunYasl(`
+            let arr = [5, 2, 8]
+            let i = 0
+            let v = arr[i]
+            arr[i + 1] = arr[i]
+        `);
+        expect(result.hasErrors).toBe(false);
+
+        const controller = new PlaybackController(sink);
+        controller.load(result.traces, false);
+        const detailedCount = controller.getState().totalSteps;
+
+        controller.setSkipDetailedSteps(true);
+        const summaryCount = controller.getState().totalSteps;
+        expect(summaryCount).toBeLessThan(detailedCount);
+        expect(controller.getState().skipDetailedSteps).toBe(true);
+
+        const lastSnap = controller.getSnapshot(summaryCount - 1);
+        expect(lastSnap?.command.kind).toBe('batch');
+        if (lastSnap?.command.kind === 'batch') {
+            expect(lastSnap.command.indexLinks?.length).toBeGreaterThanOrEqual(1);
+            expect(lastSnap.command.highlights?.length).toBeGreaterThanOrEqual(1);
+        }
+
+        controller.jumpTo(summaryCount - 1);
+        controller.stepBack();
+        expect(sink.applySnapshot).toHaveBeenCalled();
+
+        controller.setSkipDetailedSteps(false);
+        expect(controller.getState().totalSteps).toBe(detailedCount);
+        controller.dispose();
+    });
+
     it('keeps named variables persistent across block exits', () => {
         const result = compileAndRunYasl(`
             let name = "Algo"

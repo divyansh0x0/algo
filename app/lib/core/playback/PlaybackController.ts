@@ -1,5 +1,10 @@
 import type { FunctionCalloutSpec, ValueTarget, VisualMemoryVar } from "../engine/visualizer";
-import { buildVisualSnapshots, type VisualCommand, type VisualSceneSnapshot } from "../engine/visualizerAdapter";
+import {
+    buildVisualSnapshots,
+    groupSnapshotsByStep,
+    type VisualCommand,
+    type VisualSceneSnapshot,
+} from "../engine/visualizerAdapter";
 import type { TraceSpan, YTracer } from "../yasl/tracer/YTracers";
 
 export interface PlaybackStepMeta {
@@ -23,6 +28,7 @@ export interface PlaybackState {
     totalSteps: number;
     isPlaying: boolean;
     speed: number;
+    skipDetailedSteps: boolean;
     activeLine: number | null;
     activeSpan: TraceSpan | null;
     activeCallout: FunctionCalloutSpec | null;
@@ -38,10 +44,12 @@ const MIN_SPEED = 0.25;
 const MAX_SPEED = 4;
 
 export class PlaybackController {
+    private rawSnapshots: VisualSceneSnapshot[] = [];
     private snapshots: VisualSceneSnapshot[] = [];
     private currentStep = -1;
     private isPlaying = false;
     private speed = 1;
+    private skipDetailedSteps = false;
     private timer: ReturnType<typeof setTimeout> | null = null;
     private listeners = new Set<PlaybackListener>();
 
@@ -62,6 +70,7 @@ export class PlaybackController {
             totalSteps: this.snapshots.length,
             isPlaying: this.isPlaying,
             speed: this.speed,
+            skipDetailedSteps: this.skipDetailedSteps,
             activeLine: snapshot ? snapshot.line : null,
             activeSpan: snapshot?.span ?? null,
             activeCallout: snapshot?.fnCallout?.spec ?? null,
@@ -76,7 +85,10 @@ export class PlaybackController {
     load(traces: YTracer[], autoPlay = true): void {
         this.stopTimer();
         this.isPlaying = false;
-        this.snapshots = buildVisualSnapshots(traces);
+        this.rawSnapshots = buildVisualSnapshots(traces);
+        this.snapshots = this.skipDetailedSteps
+            ? groupSnapshotsByStep(this.rawSnapshots)
+            : this.rawSnapshots;
         this.currentStep = -1;
         this.sink.resetScene();
 
@@ -88,6 +100,32 @@ export class PlaybackController {
         this.applyForwardStep(0);
         if (autoPlay && this.snapshots.length > 1) {
             this.startTimer();
+        }
+        this.notify();
+    }
+
+    setSkipDetailedSteps(enabled: boolean): void {
+        if (this.skipDetailedSteps === enabled) return;
+        const prevLine = this.currentStep >= 0 ? this.snapshots[this.currentStep]?.line : undefined;
+        this.skipDetailedSteps = enabled;
+        this.snapshots = enabled
+            ? groupSnapshotsByStep(this.rawSnapshots)
+            : this.rawSnapshots;
+
+        if (this.snapshots.length === 0) {
+            this.currentStep = -1;
+            this.sink.resetScene();
+            this.notify();
+            return;
+        }
+
+        if (prevLine !== undefined) {
+            const matchIdx = this.snapshots.findIndex(s => s.line === prevLine);
+            const nextIdx = matchIdx >= 0 ? matchIdx : Math.min(this.currentStep, this.snapshots.length - 1);
+            this.applySnapshotAt(Math.max(0, nextIdx));
+        } else {
+            this.currentStep = -1;
+            this.sink.resetScene();
         }
         this.notify();
     }
@@ -176,6 +214,7 @@ export class PlaybackController {
     clear(): void {
         this.stopTimer();
         this.isPlaying = false;
+        this.rawSnapshots = [];
         this.snapshots = [];
         this.currentStep = -1;
         this.sink.resetScene();
@@ -212,7 +251,7 @@ export class PlaybackController {
     private applyReverseStep(fromStepIndex: number): void {
         const snapshot = this.snapshots[fromStepIndex];
         this.currentStep = fromStepIndex - 1;
-        if (!snapshot) {
+        if (!snapshot || snapshot.command.kind === "batch") {
             this.applySnapshotAt(this.currentStep);
             return;
         }

@@ -12,6 +12,7 @@ import {
     ECDrawableStyle,
     ECGhostFlight,
     ECGraphEdge,
+    ECGraphEdgeHighlightTransition,
     ECMoveTo,
     ECOpacity,
     ECOpacityTransition,
@@ -469,16 +470,61 @@ export class Visualizer {
             box.visitedEdges?.add(edgeKey(fromId, toId, box.graph.bidirectional));
         }
 
+        const fromEntity = box.nodeMap.get(fromId);
+        const toEntity = box.nodeMap.get(toId);
+        if (fromEntity) {
+            this.setEntityHighlighted(fromEntity, true);
+            box.activeKeys.add(`node:${fromId}`);
+        }
+
         const edgeEntity = this.findEdgeEntity(box, fromId, toId);
         if (edgeEntity) {
             const edgeComp = this.world.getComponent(edgeEntity, ECGraphEdge);
             if (edgeComp) {
+                const alreadyHighlighted = edgeComp.highlighted && edgeComp.highlightProgress >= 1;
                 edgeComp.highlighted = true;
                 edgeComp.operationLabel = operation;
+                if (!alreadyHighlighted) {
+                    edgeComp.highlightProgress = 0;
+                    edgeComp.highlightFromStart = fromEntity ? edgeComp.fromEntity === fromEntity : true;
+                    const durationMs = options?.durationMs ?? 420;
+                    this.world.addComponent(
+                        edgeEntity,
+                        new ECGraphEdgeHighlightTransition(durationMs, delayMs, Easings.easeInOutCubic, () => {
+                            if (toEntity) {
+                                this.setEntityHighlighted(toEntity, true);
+                                box.activeKeys.add(`node:${toId}`);
+                            }
+                        }),
+                    );
+                } else if (toEntity) {
+                    this.setEntityHighlighted(toEntity, true);
+                    box.activeKeys.add(`node:${toId}`);
+                }
             }
+        } else if (toEntity) {
+            this.setEntityHighlighted(toEntity, true);
+            box.activeKeys.add(`node:${toId}`);
         }
 
-        this.applyPersistentGraphHighlights(box);
+        // Apply persistent highlights for previously visited nodes/edges without prematurely lighting toEntity mid-sweep.
+        if (box.nodeMap && box.visitedNodes) {
+            for (const [id, entity] of box.nodeMap.entries()) {
+                if (id === toId && edgeEntity) continue;
+                if (box.visitedNodes.has(id)) {
+                    this.setEntityHighlighted(entity, true);
+                    box.activeKeys.add(`node:${id}`);
+                }
+            }
+        }
+        if (box.edgeMap && box.visitedEdges) {
+            for (const [key, entity] of box.edgeMap.entries()) {
+                if (box.visitedEdges.has(key)) {
+                    const edge = this.world.getComponent(entity, ECGraphEdge);
+                    if (edge) edge.highlighted = true;
+                }
+            }
+        }
 
         return delayMs;
     }
@@ -710,9 +756,11 @@ export class Visualizer {
         this.applyBoxHighlights(box, nextHighlights.map(i => [i]));
     }
 
-    showIndexLinks(link: IndexLinkSpec, delayMs = 0): void {
+    showIndexLinks(link: IndexLinkSpec, delayMs = 0, clearExisting = true): void {
         if (!this.world) return;
-        this.clearTransientDecorations(false);
+        if (clearExisting) {
+            this.clearTransientDecorations(false);
+        }
 
         const arrBox = this.boxes.get(link.arrayName);
         if (!arrBox) return;

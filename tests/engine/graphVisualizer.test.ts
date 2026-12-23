@@ -79,13 +79,20 @@ describe("Graph visualization in Visualizer", () => {
         vis.animateGraphTraverse("g", "A", "B", "visit");
         expect(abEdge!.highlighted).toBe(true);
         expect(abEdge!.operationLabel).toBe("visit");
+        expect(abEdge!.highlightProgress).toBe(0);
+        expect(abEdge!.highlightFromStart).toBe(true);
 
         // No flying clone ghost should be spawned for traversal.
         const ghosts = world.getEntities().filter(e => world.entityHas(e, ECGhostFlight));
         expect(ghosts).toHaveLength(0);
 
-        // Rendering should draw weight text block and operation text block without throwing.
-        world.update(16);
+        // Color sweeps smoothly from source rim to destination rim over time.
+        world.update(210);
+        expect(abEdge!.highlightProgress).toBeGreaterThan(0);
+        expect(abEdge!.highlightProgress).toBeLessThan(1);
+
+        world.update(260);
+        expect(abEdge!.highlightProgress).toBe(1);
         expect(ctx.fillText).toHaveBeenCalledWith("5", expect.any(Number), expect.any(Number));
         expect(ctx.fillText).toHaveBeenCalledWith("visit", expect.any(Number), expect.any(Number));
 
