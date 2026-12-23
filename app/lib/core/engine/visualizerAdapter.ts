@@ -241,6 +241,7 @@ export function traceToVisualCommand(trace: YTracer): VisualCommand {
                         indexVar: read.index_var,
                         indexVars: read.index_vars,
                         indexExpr: read.index_expr,
+                        role: "read",
                     }
                     : undefined,
             };
@@ -268,6 +269,7 @@ export function traceToVisualCommand(trace: YTracer): VisualCommand {
                         indexVar: write.index_var,
                         indexVars: write.index_vars,
                         indexExpr: write.index_expr,
+                        role: "write",
                     }
                     : undefined,
             };

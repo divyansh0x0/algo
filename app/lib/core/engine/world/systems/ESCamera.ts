@@ -58,12 +58,14 @@ export class ESCamera implements EntitySystem {
             }
         }
         if (this.isDragging) {
+            camera.cancelPan();
             const newPos = mouse.position;
             camera.position.x -= (newPos.x - this.dragStart.x) / camera.scale;
             camera.position.y += (newPos.y - this.dragStart.y) / camera.scale;
             this.dragStart.x = mouse.position.x;
             this.dragStart.y = mouse.position.y;
-
+        } else {
+            camera.updatePan(dt_ms);
         }
     }
 

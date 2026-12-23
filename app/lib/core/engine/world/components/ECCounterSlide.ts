@@ -43,5 +43,6 @@ export class ECCounterSlide implements EntityComponent {
         public fontSize: number = 18,
         public fontFamily: string = DEFAULT_CANVAS_FONT_FAMILY,
         public easing: EasingFunction = Easings.easeInOutCubic,
+        public delayMs: number = 0,
     ) {}
 }

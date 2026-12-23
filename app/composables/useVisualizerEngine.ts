@@ -26,44 +26,62 @@ export function useVisualizerEngine() {
             visualizer.clearTransientDecorations();
 
             switch (command.kind) {
-                case 'setVar':
-                    visualizer.setVariable(
+                case 'setVar': {
+                    const delayMs = visualizer.setVariable(
                         command.name,
                         command.value,
                         command.isScalar,
                         command.scopeDepth,
                         command.activePaths,
+                        { focusCamera: true },
                     );
                     if (command.indexLink) {
-                        visualizer.showIndexLinks(command.indexLink);
+                        visualizer.showIndexLinks(command.indexLink, delayMs);
                     }
                     break;
+                }
                 case 'removeVar':
                     visualizer.removeVariable(command.name);
                     break;
-                case 'slideVar':
-                    visualizer.animateCounterSlide(command.name, command.fromValue, command.toValue);
+                case 'slideVar': {
+                    const delayMs = visualizer.focusOnTargets([{ name: command.name, path: [] }]);
+                    visualizer.animateCounterSlide(command.name, command.fromValue, command.toValue, delayMs);
                     break;
-                case 'copyValue':
+                }
+                case 'copyValue': {
+                    const delayMs = visualizer.focusOnTargets([command.from, command.to]);
                     visualizer.animateCopy(command.from, command.to, command.value, {
+                        delayMs,
                         writeDestination: command.writeDestination,
                         restoreDestinationValue: command.restoreDestinationValue,
                     });
                     break;
-                case 'swapArray':
+                }
+                case 'swapArray': {
+                    const delayMs = visualizer.focusOnTargets([
+                        { name: command.name, path: [command.index1] },
+                        { name: command.name, path: [command.index2] },
+                    ]);
                     visualizer.swapArrayElements(
                         command.name,
                         command.index1,
                         command.index2,
                         [],
-                        { useTempBox: command.useTempBox },
+                        { useTempBox: command.useTempBox, delayMs },
                     );
                     break;
-                case 'highlight':
+                }
+                case 'highlight': {
                     if (command.indexLink) {
-                        visualizer.showIndexLinks(command.indexLink);
+                        const targets = [
+                            { name: command.indexLink.arrayName, path: [command.indexLink.index] },
+                            ...(command.indexLink.indexVars ?? []).map(v => ({ name: v, path: [] })),
+                        ];
+                        const delayMs = visualizer.focusOnTargets(targets);
+                        visualizer.showIndexLinks(command.indexLink, delayMs);
                     }
                     break;
+                }
                 case 'none':
                     break;
             }

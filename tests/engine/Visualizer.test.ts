@@ -14,7 +14,8 @@ import {
     ECTextColor,
     buildCounterSlideValues,
 } from '../../app/lib/core/engine/world/components';
-import { ESCounterSlide, ESGhostFlight, ESMoveTo, ESOpacityTransition, computeClosestSidePair } from '../../app/lib/core/engine/world/systems';
+import { ERCamera } from '../../app/lib/core/engine/world/resources';
+import { ESCamera, ESCounterSlide, ESGhostFlight, ESMoveTo, ESOpacityTransition, WIRE_CLEARANCE_PX, computeClosestSidePair, orthogonalSegmentDistance, routeOrthogonalArrows } from '../../app/lib/core/engine/world/systems';
 import { ECAxisAlignedBoundingBox } from '../../app/lib/core/engine/world/components/ECAxisAlignedBoundingBox';
 import { World } from '../../app/lib/core/engine/world/World';
 
@@ -266,5 +267,131 @@ describe('Visualizer recursive memory space', () => {
         expect(visualizer.getVariableNames()).not.toContain('j + 1');
         new ESOpacityTransition().update(220, world);
         expect(world.getEntities().filter(e => world.entityHas(e, ECBezierArrow)).length).toBe(0);
+    });
+
+    it('routes orthogonal grid arrows with 1 line per face, sharp corners, and read/write labels', () => {
+        const routes = routeOrthogonalArrows(
+            [
+                {
+                    id: 1,
+                    from: { id: 10, x: 0, y: 0, halfWidth: 36, halfHeight: 36 },
+                    to: { id: 20, x: 240, y: 0, halfWidth: 36, halfHeight: 36 },
+                },
+                {
+                    id: 2,
+                    from: { id: 10, x: 0, y: 0, halfWidth: 36, halfHeight: 36 },
+                    to: { id: 30, x: 240, y: 120, halfWidth: 36, halfHeight: 36 },
+                },
+            ],
+            [
+                { id: 10, x: 0, y: 0, halfWidth: 36, halfHeight: 36 },
+                { id: 20, x: 240, y: 0, halfWidth: 36, halfHeight: 36 },
+                { id: 30, x: 240, y: 120, halfWidth: 36, halfHeight: 36 },
+                // Obstacle sitting directly between box 10 and box 20
+                { id: 40, x: 120, y: 0, halfWidth: 36, halfHeight: 36 },
+            ],
+            30,
+        );
+
+        expect(routes.length).toBe(2);
+        // Strictly 1 line per face on source box 10
+        expect(routes[0]!.fromFace).not.toBe(routes[1]!.fromFace);
+
+        // Every segment must be strictly horizontal or vertical (even box-face stubs!)
+        for (const route of routes) {
+            for (let i = 0; i < route.points.length - 1; i++) {
+                const a = route.points[i]!;
+                const b = route.points[i + 1]!;
+                const isOrtho = Math.abs(a.x - b.x) < 0.01 || Math.abs(a.y - b.y) < 0.01;
+                expect(isOrtho).toBe(true);
+            }
+        }
+
+        // Parallel segments from different wires must keep at least 10px clearance.
+        const segsOf = (pts: Array<{ x: number; y: number }>) => pts.slice(0, -1).map((p, i) => ({
+            x1: p.x,
+            y1: p.y,
+            x2: pts[i + 1]!.x,
+            y2: pts[i + 1]!.y,
+        }));
+        const segsA = segsOf(routes[0]!.points);
+        const segsB = segsOf(routes[1]!.points);
+        for (const sa of segsA) {
+            const aHoriz = Math.abs(sa.y1 - sa.y2) < 0.01;
+            for (const sb of segsB) {
+                const bHoriz = Math.abs(sb.y1 - sb.y2) < 0.01;
+                if (aHoriz === bHoriz) {
+                    expect(orthogonalSegmentDistance(sa, sb)).toBeGreaterThanOrEqual(WIRE_CLEARANCE_PX);
+                }
+            }
+        }
+
+        const world = new World();
+        const visualizer = new Visualizer();
+        visualizer.setScene(world, createMockCtx());
+        visualizer.addArray('arr', [1, 2]);
+        visualizer.setVariable('j', 0, true, 0);
+        visualizer.showIndexLinks({ arrayName: 'arr', index: 0, indexVar: 'j', role: 'read' });
+        const readArrow = world.getEntities().map(e => world.getComponent(e, ECBezierArrow)).find(Boolean)!;
+        expect(readArrow.role).toBe('read');
+        expect(readArrow.label).toBe('read');
+        expect(readArrow.themeKey).toBe('primary');
+
+        visualizer.showIndexLinks({ arrayName: 'arr', index: 1, indexVar: 'j', role: 'write' });
+        const writeArrow = world.getEntities().map(e => world.getComponent(e, ECBezierArrow)).find(Boolean)!;
+        expect(writeArrow.role).toBe('write');
+        expect(writeArrow.label).toBe('write');
+        expect(writeArrow.themeKey).toBe('write');
+    });
+
+    it('smoothly pans camera to step centroid and delays animations until arrival', () => {
+        const world = new World();
+        const visualizer = new Visualizer();
+        visualizer.setScene(world, createMockCtx());
+
+        visualizer.setVariable('a', 1, true, 0);
+        visualizer.setVariable('b', 2, true, 0);
+        // Move b far away so camera must pan noticeably
+        const bBox = visualizer.getVariableBounds('b')!;
+        const aEntity = world.getEntities().find(e => world.getComponent(e, ECText)?.text === '1')!;
+        const bEntity = world.getEntities().find(e => world.getComponent(e, ECText)?.text === '2')!;
+        const aPos = world.getComponent(aEntity, ECPosition)!;
+        const bPos = world.getComponent(bEntity, ECPosition)!;
+        aPos.set(100, 40);
+        bPos.set(300, 160);
+
+        const delayMs = visualizer.focusOnTargets([
+            { name: 'a', path: [] },
+            { name: 'b', path: [] },
+        ]);
+        expect(delayMs).toBeGreaterThan(0);
+
+        const camera = world.getResource(ERCamera)!;
+        expect(camera.isPanning).toBe(true);
+
+        // Start a counter slide gated by camera arrival delayMs
+        visualizer.animateCounterSlide('a', 1, 5, delayMs);
+        const slide = world.getComponent(aEntity, ECCounterSlide)!;
+        expect(slide.delayMs).toBe(delayMs);
+
+        // Advance camera and counter slide partway: slide must still be waiting
+        const camSystem = new ESCamera();
+        const slideSystem = new ESCounterSlide();
+        camSystem.update(Math.floor(delayMs / 2), world);
+        slideSystem.update(Math.floor(delayMs / 2), world);
+        expect(camera.isPanning).toBe(true);
+        expect(slide.delayMs).toBeGreaterThan(0);
+        expect(slide.elapsedTimeMs).toBe(0);
+
+        // Finish pan: camera lands at centroid (200, -100) because ESRender translates (+camera.y)
+        camSystem.update(delayMs, world);
+        slideSystem.update(delayMs, world);
+        expect(camera.isPanning).toBe(false);
+        expect(camera.position.x).toBeCloseTo(200, 1);
+        expect(camera.position.y).toBeCloseTo(-100, 1);
+        expect(slide.delayMs).toBe(0);
+        expect(slide.elapsedTimeMs).toBeGreaterThan(0);
+
+        expect(bBox).not.toBeNull();
     });
 });

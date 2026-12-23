@@ -1,5 +1,6 @@
 import { Easings, Vector2D } from "./utils";
 import {
+    type ArrowRole,
     DEFAULT_CANVAS_FONT_FAMILY,
     ECAxisAlignedBoundingBox,
     ECBackgroundColor,
@@ -61,6 +62,7 @@ export interface IndexLinkSpec {
     indexVar?: string;
     indexVars?: string[];
     indexExpr?: string;
+    role?: ArrowRole;
 }
 
 const CELL_SIZE = 72;
@@ -173,15 +175,36 @@ export class Visualizer {
         this.renderSystem?.setOptions({ showDebugHud: show });
     }
 
+    focusOnTargets(targets: ValueTarget[]): number {
+        if (!this.world || targets.length === 0) return 0;
+        const camera = this.world.getResource(ERCamera);
+        if (!camera) return 0;
+
+        let sumX = 0;
+        let sumY = 0;
+        let count = 0;
+        for (const target of targets) {
+            const entity = this.resolveTargetEntity(target);
+            if (!entity) continue;
+            const pos = this.world.getComponent(entity, ECPosition);
+            if (!pos) continue;
+            sumX += pos.x;
+            sumY += pos.y;
+            count++;
+        }
+        if (count === 0) return 0;
+        return camera.focusOn(sumX / count, sumY / count);
+    }
+
     setVariable(
         name: string,
         value: VisualValueType,
         isScalar: boolean,
         scopeDepth = 0,
         activePaths: number[][] = [],
-        options?: { isTemp?: boolean; animate?: boolean; label?: string },
-    ): void {
-        if (!this.world) return;
+        options?: { isTemp?: boolean; animate?: boolean; label?: string; delayMs?: number; focusCamera?: boolean },
+    ): number {
+        if (!this.world) return 0;
         const existing = this.boxes.get(name);
         const prevX = existing?.worldX;
         const prevY = existing?.worldY;
@@ -211,11 +234,17 @@ export class Visualizer {
         const shouldAnimateLayout = options?.animate ?? true;
         this.layoutMemorySpace(shouldAnimateLayout);
 
+        let delayMs = options?.delayMs ?? 0;
+        if (options?.focusCamera) {
+            delayMs = this.focusOnTargets([{ name, path: [] }]);
+        }
+
         if (!hadExisting && shouldAnimateLayout) {
-            this.fadeBoxIn(box, 220);
+            this.fadeBoxIn(box, 220, delayMs);
         }
 
         this.applyBoxHighlights(box, activePaths);
+        return delayMs;
     }
 
     addArray(name: string, values: VisualValueType[], activeIndices: number[] = []): void {
@@ -279,7 +308,7 @@ export class Visualizer {
         }
     }
 
-    animateCounterSlide(name: string, fromValue: number, toValue: number): void {
+    animateCounterSlide(name: string, fromValue: number, toValue: number, delayMs = 0): void {
         if (!this.world) return;
         let box = this.boxes.get(name);
         if (!box) {
@@ -298,7 +327,7 @@ export class Visualizer {
             textComp.text = String(toValue);
         }
         this.world.addComponent(cell, new ECClipRect(CELL_SIZE - 4, CELL_SIZE - 4, CELL_RADIUS));
-        this.world.addComponent(cell, new ECCounterSlide(values, direction, CELL_SIZE));
+        this.world.addComponent(cell, new ECCounterSlide(values, direction, CELL_SIZE, 420, 18, DEFAULT_CANVAS_FONT_FAMILY, Easings.easeInOutCubic, delayMs));
         this.applyBoxHighlights(box, [[]]);
     }
 
@@ -328,11 +357,14 @@ export class Visualizer {
         const toPos = this.world.getComponent(toEntity, ECPosition);
         if (!fromPos || !toPos) return;
 
+        // Always show a directional orthogonal arrow marking the copy as a write.
+        const durationMs = options?.durationMs ?? 280;
+        const delayMs = options?.delayMs ?? 0;
+        this.spawnArrow(fromEntity, toEntity, "write", "write", delayMs);
+
         const ghost = this.world.createEntity();
         const start = new Vector2D(fromPos.x, fromPos.y);
         const end = new Vector2D(toPos.x, toPos.y);
-        const durationMs = options?.durationMs ?? 280;
-        const delayMs = options?.delayMs ?? 0;
 
         this.world.addComponent(ghost, new ECPosition(start.x, start.y))
             .addComponent(ghost, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke, CELL_RADIUS))
@@ -361,7 +393,7 @@ export class Visualizer {
         index1: number,
         index2: number,
         highlightIndices?: number[],
-        options?: { useTempBox?: boolean },
+        options?: { useTempBox?: boolean; delayMs?: number },
     ): void {
         if (!this.world) return;
         const box = this.boxes.get(name);
@@ -370,6 +402,7 @@ export class Visualizer {
 
         const val1 = cloneValue(box.value[index1]!);
         const val2 = cloneValue(box.value[index2]!);
+        const baseDelay = options?.delayMs ?? 0;
 
         if (options?.useTempBox) {
             this.clearTransientDecorations(false);
@@ -378,22 +411,23 @@ export class Visualizer {
                 isTemp: true,
                 animate: true,
                 label: "tmp",
+                delayMs: baseDelay,
             });
             this.tempBoxNames.push(tmpKey);
 
             // Step 1: arr[index1] -> tmp
             this.animateCopy({ name, path: [index1] }, { name: tmpKey, path: [] }, val1, {
-                delayMs: 0,
+                delayMs: baseDelay,
                 durationMs: 260,
             });
             // Step 2: arr[index2] -> arr[index1]
             this.animateCopy({ name, path: [index2] }, { name, path: [index1] }, val2, {
-                delayMs: 280,
+                delayMs: baseDelay + 280,
                 durationMs: 260,
             });
             // Step 3: tmp -> arr[index2]
             this.animateCopy({ name: tmpKey, path: [] }, { name, path: [index2] }, val1, {
-                delayMs: 560,
+                delayMs: baseDelay + 560,
                 durationMs: 260,
             });
 
@@ -427,7 +461,7 @@ export class Visualizer {
         this.applyBoxHighlights(box, nextHighlights.map(i => [i]));
     }
 
-    showIndexLinks(link: IndexLinkSpec): void {
+    showIndexLinks(link: IndexLinkSpec, delayMs = 0): void {
         if (!this.world) return;
         this.clearTransientDecorations(false);
 
@@ -436,12 +470,15 @@ export class Visualizer {
         const targetCell = arrBox.cellMap.get(String(link.index));
         if (!targetCell) return;
 
-        // Simple variable index: draw one Bezier arrow straight from the variable box to the slot.
+        const role: ArrowRole = link.role ?? "read";
+        const label = role === "write" ? "write" : "read";
+
+        // Simple variable index: draw one orthogonal arrow straight from the variable box to the slot.
         if (link.indexVar && (!link.indexExpr || link.indexExpr === link.indexVar)) {
             const varBox = this.boxes.get(link.indexVar);
             const varCell = varBox?.cellMap.get("") ?? varBox?.containerEntity;
             if (varCell) {
-                this.spawnArrow(varCell, targetCell);
+                this.spawnArrow(varCell, targetCell, role, label, delayMs);
             }
             return;
         }
@@ -453,6 +490,7 @@ export class Visualizer {
                 isTemp: true,
                 animate: true,
                 label: link.indexExpr,
+                delayMs,
             });
             this.tempBoxNames.push(exprKey);
             const exprBox = this.boxes.get(exprKey);
@@ -464,10 +502,10 @@ export class Visualizer {
                 const srcBox = this.boxes.get(srcName);
                 const srcCell = srcBox?.cellMap.get("") ?? srcBox?.containerEntity;
                 if (srcCell) {
-                    this.spawnArrow(srcCell, exprCell);
+                    this.spawnArrow(srcCell, exprCell, "read", "read", delayMs);
                 }
             }
-            this.spawnArrow(exprCell, targetCell);
+            this.spawnArrow(exprCell, targetCell, role, label, delayMs);
         }
     }
 
@@ -498,13 +536,20 @@ export class Visualizer {
         return { x: box.worldX, y: box.worldY, width: box.width, height: box.height };
     }
 
-    private spawnArrow(fromEntity: Entity, toEntity: Entity): void {
+    private spawnArrow(
+        fromEntity: Entity,
+        toEntity: Entity,
+        role: ArrowRole = "read",
+        label?: string,
+        delayMs = 0,
+    ): void {
         if (!this.world) return;
         const arrowEntity = this.world.createEntity();
-        this.world.addComponent(arrowEntity, new ECBezierArrow(fromEntity, toEntity, "primary", 1.5))
+        const themeKey = role === "write" ? "write" : "primary";
+        this.world.addComponent(arrowEntity, new ECBezierArrow(fromEntity, toEntity, themeKey, 1.5, role, label))
             .addComponent(arrowEntity, new ECZOrder(180))
             .addComponent(arrowEntity, new ECOpacity(0))
-            .addComponent(arrowEntity, new ECOpacityTransition(0, 1, 180));
+            .addComponent(arrowEntity, new ECOpacityTransition(0, 1, 180, delayMs));
         this.tempEntities.push(arrowEntity);
     }
 
@@ -802,11 +847,11 @@ export class Visualizer {
         }
     }
 
-    private fadeBoxIn(box: VMemoryBox, durationMs: number): void {
+    private fadeBoxIn(box: VMemoryBox, durationMs: number, delayMs = 0): void {
         if (!this.world) return;
         for (const ref of box.entities) {
             this.world.addComponent(ref.entity, new ECOpacity(0));
-            this.world.addComponent(ref.entity, new ECOpacityTransition(0, 1, durationMs));
+            this.world.addComponent(ref.entity, new ECOpacityTransition(0, 1, durationMs, delayMs));
         }
     }
 

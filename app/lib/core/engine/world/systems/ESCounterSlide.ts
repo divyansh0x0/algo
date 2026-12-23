@@ -13,7 +13,15 @@ export class ESCounterSlide implements EntitySystem {
             const slide = world.getComponent(entity, ECCounterSlide);
             if (!slide) continue;
 
-            slide.elapsedTimeMs += dt_ms;
+            if (slide.delayMs > 0) {
+                slide.delayMs -= dt_ms;
+                if (slide.delayMs > 0) continue;
+                const overflow = -slide.delayMs;
+                slide.delayMs = 0;
+                slide.elapsedTimeMs += overflow;
+            } else {
+                slide.elapsedTimeMs += dt_ms;
+            }
             if (slide.elapsedTimeMs >= slide.durationMs) {
                 const finalText = slide.values[slide.values.length - 1] ?? "";
                 const existingText = world.getComponent(entity, ECText);

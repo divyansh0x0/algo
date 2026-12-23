@@ -7,4 +7,5 @@ export * from "./ESTransition";
 export * from "./ESCounterSlide";
 export * from "./ESGhostFlight";
 export * from "./ESOpacityTransition";
+export * from "./orthogonalRouter";
 export * from "./EntitySystem";

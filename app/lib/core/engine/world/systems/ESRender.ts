@@ -20,6 +20,7 @@ import {
 import type { Entity } from "../Entity";
 import { ERCamera } from "../resources";
 import type { ComponentClass, World } from "../World";
+import { routeOrthogonalArrows, type ArrowRouteRequest, type BoxBounds, type RoutedArrow } from "./orthogonalRouter";
 import type { EntitySystem } from "./EntitySystem";
 
 type Renderer = (entity: Entity, pos: Vector2D, world: World) => void;
@@ -145,13 +146,66 @@ export class ESRender implements EntitySystem {
             return za - zb;
         });
 
+        // Pre-route all visible orthogonal arrows together so they never overlap or share a box face.
+        const arrowRequests: ArrowRouteRequest[] = [];
+        const obstacles: BoxBounds[] = [];
+        const seenObstacles = new Set<number>();
+
+        for (let i = 0; i < this.sortedEntities.length; i++) {
+            const entity = this.sortedEntities[i]!;
+            const z = world.getComponent(entity, ECZOrder)?.z ?? 100;
+            const pos = world.getComponent(entity, ECPosition);
+            const aabb = world.getComponent(entity, ECAxisAlignedBoundingBox);
+            if (pos && aabb && z >= 100 && z < 180) {
+                if (!seenObstacles.has(entity.id)) {
+                    seenObstacles.add(entity.id);
+                    obstacles.push({
+                        id: entity.id,
+                        x: pos.x,
+                        y: pos.y,
+                        halfWidth: aabb.halfWidth,
+                        halfHeight: aabb.halfHeight,
+                    });
+                }
+            }
+        }
+
+        for (let i = 0; i < this.sortedEntities.length; i++) {
+            const entity = this.sortedEntities[i]!;
+            const arrow = world.getComponent(entity, ECBezierArrow);
+            if (!arrow) continue;
+            const selfAlpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
+            if (selfAlpha <= 0.01) continue;
+
+            const posA = world.getComponent(arrow.fromEntity, ECPosition);
+            const posB = world.getComponent(arrow.toEntity, ECPosition);
+            const aabbA = world.getComponent(arrow.fromEntity, ECAxisAlignedBoundingBox);
+            const aabbB = world.getComponent(arrow.toEntity, ECAxisAlignedBoundingBox);
+            if (!posA || !posB || !aabbA || !aabbB) continue;
+
+            arrowRequests.push({
+                id: entity.id,
+                from: { id: arrow.fromEntity.id, x: posA.x, y: posA.y, halfWidth: aabbA.halfWidth, halfHeight: aabbA.halfHeight },
+                to: { id: arrow.toEntity.id, x: posB.x, y: posB.y, halfWidth: aabbB.halfWidth, halfHeight: aabbB.halfHeight },
+            });
+        }
+
+        const routedById = new Map<number, RoutedArrow>();
+        if (arrowRequests.length > 0) {
+            const routes = routeOrthogonalArrows(arrowRequests, obstacles, this.cellSize);
+            for (const route of routes) {
+                routedById.set(route.id, route);
+            }
+        }
+
         for (let i = 0; i < this.sortedEntities.length; i++) {
             const entity = this.sortedEntities[i]!;
             const arrow = world.getComponent(entity, ECBezierArrow);
             if (arrow) {
+                const route = routedById.get(entity.id);
                 const selfAlpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
-                if (selfAlpha > 0.01) {
-                    this.renderBezierArrow(arrow, world, selfAlpha);
+                if (route && selfAlpha > 0.01) {
+                    this.renderOrthogonalArrow(arrow, route, world, selfAlpha);
                 }
                 continue;
             }
@@ -295,7 +349,9 @@ export class ESRender implements EntitySystem {
         const count = slide.values.length;
         if (count === 0) return;
 
-        const rawT = Math.min(1, Math.max(0, slide.elapsedTimeMs / Math.max(1, slide.durationMs)));
+        const rawT = slide.delayMs > 0
+            ? 0
+            : Math.min(1, Math.max(0, slide.elapsedTimeMs / Math.max(1, slide.durationMs)));
         const progress = slide.easing(rawT);
         const span = Math.max(0, count - 1);
         const stepWidth = slide.cellWidth * 0.92;
@@ -331,51 +387,71 @@ export class ESRender implements EntitySystem {
         this.ctx.restore();
     }
 
-    private renderBezierArrow(arrow: ECBezierArrow, world: World, selfAlpha: number): void {
-        const posA = world.getComponent(arrow.fromEntity, ECPosition);
-        const posB = world.getComponent(arrow.toEntity, ECPosition);
-        const aabbA = world.getComponent(arrow.fromEntity, ECAxisAlignedBoundingBox);
-        const aabbB = world.getComponent(arrow.toEntity, ECAxisAlignedBoundingBox);
-        if (!posA || !posB || !aabbA || !aabbB) return;
-
+    private renderOrthogonalArrow(
+        arrow: ECBezierArrow,
+        route: RoutedArrow,
+        world: World,
+        selfAlpha: number,
+    ): void {
         const alphaA = world.getComponent(arrow.fromEntity, ECOpacity)?.alpha ?? 1;
         const alphaB = world.getComponent(arrow.toEntity, ECOpacity)?.alpha ?? 1;
         const arrowAlpha = Math.min(selfAlpha, alphaA, alphaB);
-        if (arrowAlpha <= 0.01) return;
+        if (arrowAlpha <= 0.01 || route.points.length < 2) return;
 
-        const { from, to, distance } = computeClosestSidePair(posA, aabbA, posB, aabbB);
-        const handle = Math.max(24, Math.min(distance * 0.45, 92));
-        const cp1x = from.x + from.nx * handle;
-        const cp1y = from.y + from.ny * handle;
-        const cp2x = to.x + to.nx * handle;
-        const cp2y = to.y + to.ny * handle;
+        const colorKey: keyof ThemeStyle = arrow.role === "write" ? "write" : arrow.themeKey;
+        const strokeColor = ThemeManager.color(colorKey).hex;
 
         this.ctx.save();
         this.ctx.globalAlpha *= arrowAlpha;
-        this.applyStrokeColor(undefined, arrow.themeKey);
+        this.ctx.strokeStyle = strokeColor;
         this.ctx.lineWidth = arrow.lineWidth;
+        this.ctx.lineJoin = "miter";
+        this.ctx.lineCap = "square";
+
         this.ctx.beginPath();
-        this.ctx.moveTo(from.x, from.y);
-        if (typeof this.ctx.bezierCurveTo === "function") {
-            this.ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, to.x, to.y);
-        } else {
-            this.ctx.lineTo(to.x, to.y);
+        const first = route.points[0]!;
+        this.ctx.moveTo(first.x, first.y);
+        for (let i = 1; i < route.points.length; i++) {
+            const p = route.points[i]!;
+            this.ctx.lineTo(p.x, p.y);
         }
         this.ctx.stroke();
 
-        // Arrowhead arrives perpendicular into the target box side.
-        const dirX = -to.nx;
-        const dirY = -to.ny;
+        // Arrowhead arrives perpendicular into the target box face.
+        const end = route.points[route.points.length - 1]!;
+        const dirX = -route.endNormal.nx;
+        const dirY = -route.endNormal.ny;
         const perpX = -dirY;
         const perpY = dirX;
         const headLen = 7;
         const headHalfWidth = 4;
 
         this.ctx.beginPath();
-        this.ctx.moveTo(to.x - dirX * headLen + perpX * headHalfWidth, to.y - dirY * headLen + perpY * headHalfWidth);
-        this.ctx.lineTo(to.x, to.y);
-        this.ctx.lineTo(to.x - dirX * headLen - perpX * headHalfWidth, to.y - dirY * headLen - perpY * headHalfWidth);
+        this.ctx.moveTo(end.x - dirX * headLen + perpX * headHalfWidth, end.y - dirY * headLen + perpY * headHalfWidth);
+        this.ctx.lineTo(end.x, end.y);
+        this.ctx.lineTo(end.x - dirX * headLen - perpX * headHalfWidth, end.y - dirY * headLen - perpY * headHalfWidth);
         this.ctx.stroke();
+
+        // Label ("read" / "write") centered on the longest straight segment.
+        if (arrow.label) {
+            const label = arrow.label;
+            this.ctx.font = '11px "JetBrains Mono", monospace';
+            const textW = typeof this.ctx.measureText === "function"
+                ? this.ctx.measureText(label).width
+                : label.length * 7;
+            const padX = 5;
+            const pillW = textW + padX * 2;
+            const pillH = 16;
+
+            this.ctx.fillStyle = ThemeManager.color("surface").hex;
+            this.ctx.fillRect(route.labelPos.x - pillW * 0.5, route.labelPos.y - pillH * 0.5, pillW, pillH);
+
+            this.ctx.fillStyle = strokeColor;
+            this.ctx.textAlign = "center";
+            this.ctx.textBaseline = "middle";
+            this.ctx.fillText(label, route.labelPos.x, route.labelPos.y);
+        }
+
         this.ctx.restore();
     }
 

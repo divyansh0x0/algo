@@ -6,6 +6,23 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Strict Orthogonal Wire Stubs and 10px Wire Clearance
+- Updated `app/lib/core/engine/world/systems/orthogonalRouter.ts` with `buildOrthogonalStub` so entry and exit segments from box faces stay strictly horizontal or vertical (zero diagonals even when face midpoints sit off-grid).
+- Enforced `WIRE_CLEARANCE_PX = 10` using `orthogonalSegmentDistance` across half-grid tracks (`15px`), blocking parallel wire overlap and closer-than-10px parallel segments in A\* while keeping box clearance at `10px`.
+- Expanded `tests/engine/Visualizer.test.ts` to assert zero diagonal segments and minimum `10px` spacing between parallel segments of different wires. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
+## 2026-12-23 — Smooth Camera Focus to Step Centroid Before Animations
+- Added smooth eased panning (`focusOn`, `cancelPan`, `updatePan`, `isPanning`) in `app/lib/core/engine/world/resources/ERCamera.ts` using exact `ESRender` Y-axis sign (`camera.y = -worldY`), and updated `app/lib/core/engine/world/systems/ESCamera.ts` to advance pans when idle and cancel on user drag.
+- Added `delayMs` gating to `ECCounterSlide.ts`, `ESCounterSlide.ts`, and `ESRender.ts` so counter slides stay on their starting value until the camera arrives.
+- Added `focusOnTargets` in `app/lib/core/engine/visualizer.ts`, passed `delayMs` into `setVariable`, `animateCounterSlide`, `animateCopy`, `swapArrayElements`, and `showIndexLinks`, and wired centroid focus in `app/composables/useVisualizerEngine.ts`.
+- Added camera centroid and delay-gating test in `tests/engine/Visualizer.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
+## 2026-12-23 — Orthogonal Non-Overlapping Grid Arrows with Read and Write Labels
+- Added `write` semantic color to `app/lib/core/engine/theme/ThemeStyle.ts` (`#15803d` light, `#4ade80` dark) while keeping `primary` for `read`.
+- Added pure orthogonal grid router `app/lib/core/engine/world/systems/orthogonalRouter.ts` (exported from `systems/index.ts`) using A\* along the canvas grid, enforcing strictly 1 line per box face, obstacle avoidance, heavy overlap penalty between routes, collinear simplification, and midpoint label placement on the longest straight segment.
+- Updated `ECBezierArrow.ts` with `role` (`"read" | "write" | "index"`) and `label`, replaced Bezier rendering in `ESRender.ts` with sharp orthogonal polylines, perpendicular arrowheads, and centered `"read"` / `"write"` labels on a clean surface pill, and wired `"read"` and `"write"` roles in `visualizer.ts` and `visualizerAdapter.ts`.
+- Expanded `tests/engine/Visualizer.test.ts` to verify 1 line per face, orthogonal segments, and `read` / `write` arrow roles and colors. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
 ## 2026-12-23 — Ordered Swap Sequences, Inverse Copy Fix, Opacity Transitions, and Operation Span Highlighting
 - Added `delayMs` support to `ECMoveTo.ts` and `ESMoveTo.ts`, added `ECOpacity.ts` and `ESOpacityTransition.ts`, and applied opacity multiplication (including self alpha on Bezier arrows) in `ESRender.ts`.
 - Updated `app/lib/core/engine/visualizer.ts` to stagger the three swap copy ghosts sequentially (`0ms`, `280ms`, `560ms`) and write each cell value when its ghost lands, shift existing variables smoothly via `ECMoveTo` when new variables appear, fade new boxes in smoothly, fade removed and transient boxes out cleanly, and support `writeDestination: false` plus `restoreDestinationValue` for exact reverse copies.
