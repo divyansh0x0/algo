@@ -39,6 +39,7 @@ watch(() => props.logs.length, () => {
                 variant="ghost"
                 icon="trash"
                 aria-label="Clear output"
+                tooltip="Clear output"
                 @click="emit('clear')"
             >
                 Clear

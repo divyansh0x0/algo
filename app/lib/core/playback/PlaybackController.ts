@@ -123,8 +123,7 @@ export class PlaybackController {
             this.notify();
             return;
         }
-        const target = this.currentStep - 1;
-        this.applySnapshotAt(target);
+        this.applyReverseStep(this.currentStep);
         this.notify();
     }
 
@@ -132,6 +131,20 @@ export class PlaybackController {
         this.stopTimer();
         this.isPlaying = false;
         const clamped = Math.max(-1, Math.min(stepIndex, this.snapshots.length - 1));
+        if (clamped === this.currentStep) {
+            this.notify();
+            return;
+        }
+        if (clamped === this.currentStep + 1) {
+            this.applyForwardStep(clamped);
+            this.notify();
+            return;
+        }
+        if (clamped === this.currentStep - 1) {
+            this.applyReverseStep(this.currentStep);
+            this.notify();
+            return;
+        }
         this.applySnapshotAt(clamped);
         this.notify();
     }
@@ -165,6 +178,16 @@ export class PlaybackController {
         if (!snapshot) return;
         this.currentStep = stepIndex;
         this.sink.applyCommand(snapshot.command);
+    }
+
+    private applyReverseStep(fromStepIndex: number): void {
+        const snapshot = this.snapshots[fromStepIndex];
+        this.currentStep = fromStepIndex - 1;
+        if (!snapshot) {
+            this.applySnapshotAt(this.currentStep);
+            return;
+        }
+        this.sink.applyCommand(snapshot.reverseCommand);
     }
 
     private applySnapshotAt(stepIndex: number): void {

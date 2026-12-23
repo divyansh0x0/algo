@@ -2,6 +2,7 @@ export * from "./ECColor";
 export * from "./ECDrawable";
 export * from "./ECVelocity";
 export * from "./ECPosition";
+export * from "./ECMoveTo";
 export * from "./EntityComponent";
 export * from "./ECTransition";
 export * from "./ECStackLayout";

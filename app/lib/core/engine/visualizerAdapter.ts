@@ -5,17 +5,38 @@ import {
     type YTracerArraySwap,
     type YTracerDeclareVariable,
 } from "../yasl/tracer/YTracers";
-import type { VisualArraySnapshot, VisualValueType } from "./visualizer";
+import type { ArrayHighlightState, VisualArraySnapshot, VisualValueType } from "./visualizer";
 
 export type VisualCommand =
-    | { kind: "addArray"; name: string; values: VisualValueType[] }
-    | { kind: "swapArray"; name: string; index1: number; index2: number }
-    | { kind: "none" };
+    | {
+        kind: "addArray";
+        name: string;
+        values: VisualValueType[];
+        activeIndices?: number[];
+        highlights?: ArrayHighlightState[];
+    }
+    | {
+        kind: "removeArray";
+        name: string;
+        highlights?: ArrayHighlightState[];
+    }
+    | {
+        kind: "swapArray";
+        name: string;
+        index1: number;
+        index2: number;
+        highlights?: ArrayHighlightState[];
+    }
+    | {
+        kind: "none";
+        highlights?: ArrayHighlightState[];
+    };
 
 export interface VisualSceneSnapshot {
     stepIndex: number;
     line: number;
     command: VisualCommand;
+    reverseCommand: VisualCommand;
     arrays: VisualArraySnapshot[];
 }
 
@@ -84,36 +105,79 @@ function cloneArraySnapshots(state: Map<string, VisualArraySnapshot>): VisualArr
     return out;
 }
 
+function cloneHighlights(state: Map<string, VisualArraySnapshot>): ArrayHighlightState[] {
+    const out: ArrayHighlightState[] = [];
+    for (const entry of state.values()) {
+        if (entry.activeIndices.length > 0) {
+            out.push({
+                name: entry.name,
+                activeIndices: [...entry.activeIndices],
+            });
+        }
+    }
+    return out;
+}
+
 export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
     const current = new Map<string, VisualArraySnapshot>();
     const snapshots: VisualSceneSnapshot[] = [];
 
     for (let i = 0; i < traces.length; i++) {
         const trace = traces[i]!;
-        const command = traceToVisualCommand(trace);
+        const rawCommand = traceToVisualCommand(trace);
+        const prevHighlights = cloneHighlights(current);
 
-        if (command.kind === "addArray") {
-            current.set(command.name, {
-                name: command.name,
-                values: command.values.map(cloneVisualValue),
+        let command: VisualCommand = rawCommand;
+        let reverseCommand: VisualCommand = { kind: "none", highlights: prevHighlights };
+
+        if (rawCommand.kind === "addArray") {
+            const prevEntry = current.get(rawCommand.name);
+            if (prevEntry) {
+                reverseCommand = {
+                    kind: "addArray",
+                    name: prevEntry.name,
+                    values: prevEntry.values.map(cloneVisualValue),
+                    activeIndices: [...prevEntry.activeIndices],
+                    highlights: prevHighlights,
+                };
+            } else {
+                reverseCommand = {
+                    kind: "removeArray",
+                    name: rawCommand.name,
+                    highlights: prevHighlights,
+                };
+            }
+
+            current.set(rawCommand.name, {
+                name: rawCommand.name,
+                values: rawCommand.values.map(cloneVisualValue),
                 activeIndices: [],
             });
-        } else if (command.kind === "swapArray") {
-            for (const entry of current.values()) {
-                entry.activeIndices = [];
-            }
-            const target = current.get(command.name);
-            if (target) {
-                const { index1, index2 } = command;
-                if (
-                    index1 >= 0 && index1 < target.values.length
-                    && index2 >= 0 && index2 < target.values.length
-                ) {
-                    const temp = target.values[index1]!;
-                    target.values[index1] = target.values[index2]!;
-                    target.values[index2] = temp;
-                    target.activeIndices = [index1, index2];
+        } else if (rawCommand.kind === "swapArray") {
+            const target = current.get(rawCommand.name);
+            const { index1, index2 } = rawCommand;
+            if (
+                target
+                && index1 >= 0 && index1 < target.values.length
+                && index2 >= 0 && index2 < target.values.length
+            ) {
+                for (const entry of current.values()) {
+                    entry.activeIndices = [];
                 }
+                const temp = target.values[index1]!;
+                target.values[index1] = target.values[index2]!;
+                target.values[index2] = temp;
+                target.activeIndices = [index1, index2];
+
+                reverseCommand = {
+                    kind: "swapArray",
+                    name: rawCommand.name,
+                    index1,
+                    index2,
+                    highlights: prevHighlights,
+                };
+            } else {
+                command = { kind: "none" };
             }
         }
 
@@ -121,6 +185,7 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
             stepIndex: i,
             line: trace.line,
             command,
+            reverseCommand,
             arrays: cloneArraySnapshots(current),
         });
     }

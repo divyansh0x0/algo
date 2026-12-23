@@ -1,16 +1,37 @@
 <script lang="ts" setup>
 import BaseButton from '../base/BaseButton.vue';
 import BaseIcon from '../base/BaseIcon.vue';
+import FlatTooltip from './FlatTooltip.vue';
+
+defineOptions({
+    inheritAttrs: false,
+});
 
 defineProps({
     icon: { type: String, required: false, default: '' },
     variant: { type: String as PropType<'primary' | 'secondary' | 'ghost'>, default: 'secondary' },
     disabled: { type: Boolean, default: false },
+    tooltip: { type: String, required: false, default: '' },
+    tooltipPosition: { type: String as PropType<'top' | 'bottom'>, default: 'bottom' },
 });
 </script>
 
 <template>
+    <FlatTooltip v-if="tooltip" :text="tooltip" :position="tooltipPosition">
+        <template #default="{ tooltipId }">
+            <BaseButton
+                :class="['flat-button', `flat-button-${variant}`]"
+                :disabled="disabled"
+                :aria-describedby="tooltipId"
+                v-bind="$attrs"
+            >
+                <BaseIcon v-if="icon" :name="icon" class="flat-button-icon" />
+                <slot />
+            </BaseButton>
+        </template>
+    </FlatTooltip>
     <BaseButton
+        v-else
         :class="['flat-button', `flat-button-${variant}`]"
         :disabled="disabled"
         v-bind="$attrs"

@@ -91,6 +91,9 @@ function runCode() {
             <template #speed>
                 <slot name="speed" />
             </template>
+            <template #seek>
+                <slot name="seek" />
+            </template>
             <template #settings>
                 <slot name="settings" />
             </template>

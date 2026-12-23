@@ -26,6 +26,7 @@ function toggleTheme() {
                 variant="ghost"
                 :icon="themeManager.themeType.value === 'light' ? 'moon' : 'sun'"
                 :aria-label="themeManager.themeType.value === 'light' ? 'Switch to dark theme' : 'Switch to light theme'"
+                :tooltip="themeManager.themeType.value === 'light' ? 'Dark theme' : 'Light theme'"
                 @click="toggleTheme"
             />
         </div>

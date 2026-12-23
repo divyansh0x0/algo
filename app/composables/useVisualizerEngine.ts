@@ -23,9 +23,16 @@ export function useVisualizerEngine() {
         },
         applyCommand(command: VisualCommand) {
             if (command.kind === 'addArray') {
-                visualizer.addArray(command.name, command.values);
+                visualizer.addArray(command.name, command.values, command.activeIndices);
+            } else if (command.kind === 'removeArray') {
+                visualizer.removeArray(command.name);
             } else if (command.kind === 'swapArray') {
-                visualizer.swapArrayElements(command.name, command.index1, command.index2);
+                visualizer.swapArrayElements(command.name, command.index1, command.index2, []);
+            }
+            if (command.highlights) {
+                visualizer.setHighlights(command.highlights);
+            } else if (command.kind === 'swapArray') {
+                visualizer.setHighlights([{ name: command.name, activeIndices: [command.index1, command.index2] }]);
             }
         },
         applySnapshot(arrays: VisualArraySnapshot[]) {
@@ -49,8 +56,9 @@ export function useVisualizerEngine() {
         const shown = Math.max(0, state.value.currentStep + 1);
         return `${shown} / ${state.value.totalSteps}`;
     });
-    const canStepBack = computed(() => state.value.currentStep > -1);
-    const canStepForward = computed(() => state.value.currentStep < state.value.totalSteps - 1);
+    const canStepBack = computed(() => state.value.totalSteps > 0 && state.value.currentStep > -1);
+    const canStepForward = computed(() => state.value.totalSteps > 0 && state.value.currentStep < state.value.totalSteps - 1);
+    const canReset = computed(() => state.value.totalSteps > 0 && state.value.currentStep > -1);
 
     function setScene(world: World, ctx: CanvasRenderingContext2D) {
         visualizer.setScene(world, ctx);
@@ -116,6 +124,7 @@ export function useVisualizerEngine() {
         stepLabel,
         canStepBack,
         canStepForward,
+        canReset,
         setScene,
         loadTraces,
         play,

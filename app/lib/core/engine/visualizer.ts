@@ -24,6 +24,11 @@ export interface VisualArraySnapshot {
     activeIndices: number[];
 }
 
+export interface ArrayHighlightState {
+    name: string;
+    activeIndices: number[];
+}
+
 const CELL_SIZE = 100;
 const CELL_SPACING = 10;
 const INDEX_OFFSET_Y = CELL_SIZE / 2 + 18;
@@ -81,13 +86,7 @@ class VArray implements VObject {
             slotX += CELL_SIZE + CELL_SPACING;
         }
 
-        for (const idx of this.initialActiveIndices) {
-            const entity = this.itemEntities[idx];
-            if (entity !== undefined) {
-                this.setHighlighted(entity, true);
-                this.activeIndices.push(idx);
-            }
-        }
+        this.setActiveIndices(this.initialActiveIndices);
     }
 
     kill(): void {
@@ -98,7 +97,7 @@ class VArray implements VObject {
         this.activeIndices = [];
     }
 
-    swap(index1: number, index2: number): void {
+    swap(index1: number, index2: number, highlightIndices?: number[]): void {
         this.clearHighlights();
         this.stackLayout?.swap(index1, index2);
 
@@ -107,13 +106,26 @@ class VArray implements VObject {
         if (entityA !== undefined && entityB !== undefined) {
             this.itemEntities[index1] = entityB;
             this.itemEntities[index2] = entityA;
-            this.setHighlighted(entityA, true);
-            this.setHighlighted(entityB, true);
-            this.activeIndices = [index1, index2];
+            if (highlightIndices !== undefined) {
+                this.setActiveIndices(highlightIndices);
+            } else {
+                this.setActiveIndices([index1, index2]);
+            }
         }
     }
 
-    private clearHighlights(): void {
+    setActiveIndices(indices: number[]): void {
+        this.clearHighlights();
+        for (const idx of indices) {
+            const entity = this.itemEntities[idx];
+            if (entity !== undefined) {
+                this.setHighlighted(entity, true);
+                this.activeIndices.push(idx);
+            }
+        }
+    }
+
+    clearHighlights(): void {
         for (const idx of this.activeIndices) {
             const entity = this.itemEntities[idx];
             if (entity !== undefined) {
@@ -158,10 +170,29 @@ export class Visualizer {
         this.insertObj(name, vArrObj);
     }
 
+    removeArray(name: string): void {
+        const existing = this.vobjects.get(name);
+        if (!existing) return;
+        existing.kill();
+        this.vobjects.delete(name);
+    }
+
     applySnapshot(arrays: VisualArraySnapshot[]): void {
         this.resetScene();
         for (const arr of arrays) {
             this.addArray(arr.name, arr.values, arr.activeIndices);
+        }
+    }
+
+    setHighlights(highlights: ArrayHighlightState[]): void {
+        const map = new Map<string, number[]>();
+        for (const entry of highlights) {
+            map.set(entry.name, entry.activeIndices);
+        }
+        for (const [name, obj] of this.vobjects.entries()) {
+            if (obj instanceof VArray) {
+                obj.setActiveIndices(map.get(name) ?? []);
+            }
         }
     }
 
@@ -173,12 +204,12 @@ export class Visualizer {
         this.world?.clearAllEntities();
     }
 
-    swapArrayElements(name: string, index1: number, index2: number): void {
+    swapArrayElements(name: string, index1: number, index2: number, highlightIndices?: number[]): void {
         const varr = this.vobjects.get(name);
         if (!varr) return;
 
         if (varr instanceof VArray) {
-            varr.swap(index1, index2);
+            varr.swap(index1, index2, highlightIndices);
         }
     }
 

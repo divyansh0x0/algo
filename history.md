@@ -6,6 +6,12 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Reverse ECS Animations, Seek Bar, and Optional Tooltips
+- Reverse ECS animation: updated `app/lib/core/engine/visualizer.ts` (`removeArray`, `setHighlights`, `setActiveIndices`, and optional highlight override on `swap`), exported `ECMoveTo` from `app/lib/core/engine/world/components/index.ts`, stored explicit `reverseCommand` entries in `app/lib/core/engine/visualizerAdapter.ts`, and updated `app/lib/core/playback/PlaybackController.ts` and `app/composables/useVisualizerEngine.ts` so `stepBack()` and adjacent `jumpTo()` calls reverse swaps smoothly inside the ECS with `ECStackLayout` and `ECMoveTo`.
+- Always-visible controls and seek bar: removed `v-if` hiding on playback controls in `app/pages/index.vue`, disabled Step Back, Play, Pause, Step Forward, Reset, Seek Bar, and Speed controls when invalid (`canStepBack`, `hasSteps`, `canStepForward`, `canReset`), and added a `#seek` slot in `app/components/feature/editor/EditorToolbar.vue` forwarded through `app/components/feature/editor/EditorPanel.vue`.
+- Custom optional tooltips: added `app/components/ui/FlatTooltip.vue` (minimal high-contrast flat bubble shown on hover and focus, hidden on leave and Escape, works over disabled controls), added optional `tooltip` and `tooltipPosition` props to `app/components/ui/FlatButton.vue`, and wired tooltips across `EditorToolbar.vue`, `EditorConsole.vue`, `AppHeader.vue`, and `app/pages/index.vue`.
+- Tests and verification: added `tests/ui/FlatTooltip.test.ts` and expanded `tests/engine/PlaybackController.test.ts` to prove ECS entities animate backward via `ECMoveTo` without respawning. Verified `npm test` (23 files, 94 tests passing), `npm run typecheck` (zero errors), and `npm run lint` (zero errors, zero warnings).
+
 ## 2026-12-23 — Phase 4 Structure and Module Boundaries
 - Playback controller: added pure `app/lib/core/playback/PlaybackController.ts` with play, pause, resume, step forward, step back, jump to step, reset, and speed control backed by per-step snapshots. Wired `app/composables/useVisualizerEngine.ts` and placed controls, step counter, and speed selector inside `EditorToolbar` slots in `app/pages/index.vue`.
 - Visualizer separation: updated `app/lib/core/engine/visualizer.ts` to take plain arrays and snapshots without importing YASL types. Added `app/lib/core/engine/visualizerAdapter.ts` to guard trace conversion and build independent per-step scene snapshots.
