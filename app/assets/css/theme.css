@@ -23,6 +23,7 @@
     --accent: #60a5fa;
     --accent-hover: #93c5fd;
     --accent-active: #3b82f6;
+    --accent-soft: rgba(96, 165, 250, 0.16);
     --on-accent: #0a0a0a;
 
     --color-background: #0a0a0a;
@@ -59,6 +60,7 @@
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
     --accent-active: #1e40af;
+    --accent-soft: rgba(37, 99, 235, 0.14);
     --on-accent: #ffffff;
 
     --color-background: #ffffff;
@@ -93,4 +95,8 @@
     :root {
         --transition-speed: 0ms;
     }
+}
+
+:root[data-reduced-motion="true"] {
+    --transition-speed: 0ms;
 }

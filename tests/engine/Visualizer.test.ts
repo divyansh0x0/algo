@@ -60,4 +60,19 @@ describe('Visualizer', () => {
         visualizer.resetScene();
         expect(world.getEntities().length).toBe(0);
     });
+
+    it('toggles array index labels on live arrays', () => {
+        const world = new World();
+        const visualizer = new Visualizer();
+        visualizer.setScene(world, createMockCtx());
+
+        visualizer.addArray('arr', [1, 2, 3]);
+        expect(world.getEntities().length).toBe(7);
+
+        visualizer.setShowArrayIndices(false);
+        expect(world.getEntities().length).toBe(4);
+
+        visualizer.setShowArrayIndices(true);
+        expect(world.getEntities().length).toBe(7);
+    });
 });

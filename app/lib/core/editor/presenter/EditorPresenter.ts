@@ -1,3 +1,7 @@
+import {
+    buildKeymapEntries,
+} from "../../settings/keybindingCatalog";
+import type { KeybindingPresetId } from "../../settings/types";
 import { MathUtils } from "../../utils/MathUtils";
 import type { EditorPosition } from "../EditorPosition";
 import { DocumentModel } from "../model/DocumentModel";
@@ -90,6 +94,10 @@ class EditorPresenter {
 
     updateSettings(settings: Partial<EditorSettings>): void {
         this.model.updateSettings(settings);
+    }
+
+    updateKeybindings(preset: KeybindingPresetId, overrides: Record<string, string>): void {
+        this.keybindingService.setBindings(buildKeymapEntries(preset, overrides));
     }
 
     getSettings(): EditorSettings {

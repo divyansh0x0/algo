@@ -250,3 +250,14 @@
     top: 50%;
     transform: translate(-50%, -50%);
 }
+
+.yl-editor-wrapper.yl-hide-whitespace .whitespace::before {
+    content: none;
+}
+
+.yl-editor-wrapper.yl-word-wrap .yl-document-row {
+    min-width: 0;
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}

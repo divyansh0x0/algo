@@ -411,24 +411,24 @@ Make typing feel instant even on large files.
 Ask the user how to structure the Settings feature first because it sits outside ECS, YASL, and Editor.
 
 ### Core Settings System
-- [ ] Ask the user for preferred structure: store module, drawer, modal, full page, and preset format.
-- [ ] Create one typed settings schema with sensible defaults, version number, and validation on load.
-- [ ] Persist settings safely in `localStorage` with `try/catch` and fallback to defaults if corrupt.
-- [ ] Sync settings live to CSS variables, `EditorModel`, `FontService`, `KeybindingService`, `ThemeManager`, and playback speed.
-- [ ] Add Reset to Defaults, Export JSON, and Import JSON (validated) actions.
+- [x] Ask the user for preferred structure: store module, drawer, modal, full page, and preset format.
+- [x] Create one typed settings schema with sensible defaults, version number, and validation on load.
+- [x] Persist settings safely in `localStorage` with `try/catch` and fallback to defaults if corrupt.
+- [x] Sync settings live to CSS variables, `EditorModel`, `FontService`, `KeybindingService`, `ThemeManager`, and playback speed.
+- [x] Add Reset to Defaults, Export JSON, and Import JSON (validated) actions.
 
 ### Theme Customization
-- [ ] Built-in minimal themes: Pure Light (black text on white), Pure Dark (white text on black), and Follow System.
-- [ ] Accent color picker with a few calm high-contrast presets plus custom hex input and contrast check warning.
-- [ ] Editable syntax token colors for keywords, strings, numbers, comments, identifiers, and errors.
-- [ ] Custom canvas colors derived from theme (background, box fill, stroke, text, active accent, muted label).
-- [ ] Save and rename custom user theme presets locally.
+- [x] Built-in minimal themes: Pure Light (black text on white), Pure Dark (white text on black), and Follow System.
+- [x] Accent color picker with a few calm high-contrast presets plus custom hex input and contrast check warning.
+- [x] Editable syntax token colors for keywords, strings, numbers, comments, identifiers, and errors.
+- [x] Custom canvas colors derived from theme (background, box fill, stroke, text, active accent, muted label).
+- [x] Save and rename custom user theme presets locally.
 
 ### Editor and Visualizer Options
-- [ ] Text editing controls: IDE monospace font choice, UI font choice, font size, tab size, line numbers toggle, active line highlight toggle, whitespace dots toggle, word wrap toggle. Keep line spacing and character spacing untouched.
-- [ ] Visualizer controls: animation speed, reduced motion toggle, show array indices toggle, optional debug HUD (FPS and camera coords off by default).
-- [ ] Keybinding editor: view every shortcut, rebind keys, detect conflicts, switch presets (Default, VS Code, Vim basics later).
-- [ ] Syntax style selector (connects to Phase 9) and target language selector (connects to Phase 10).
+- [x] Text editing controls: IDE monospace font choice, UI font choice, font size, tab size, line numbers toggle, active line highlight toggle, whitespace dots toggle, word wrap toggle. Keep line spacing and character spacing untouched.
+- [x] Visualizer controls: animation speed, reduced motion toggle, show array indices toggle, optional debug HUD (FPS and camera coords off by default).
+- [x] Keybinding editor: view every shortcut, rebind keys, detect conflicts, switch presets (Default, VS Code, Vim basics later).
+- [x] Syntax style selector (connects to Phase 9) and target language selector (connects to Phase 10).
 
 ---
 

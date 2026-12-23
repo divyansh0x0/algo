@@ -27,6 +27,15 @@ export interface SearchMatchRange {
     active: boolean;
 }
 
+export interface EditorViewDisplayOptions {
+    showLineNumbers?: boolean;
+    highlightActiveLine?: boolean;
+    showWhitespace?: boolean;
+    wordWrap?: boolean;
+    fontSize?: number;
+    fontFamily?: string;
+}
+
 export interface EditorViewOptions {
     highlighter?: SyntaxHighlighter;
     presenterFactory?: (view: EditorView) => EditorPresenter;
@@ -60,6 +69,7 @@ export class EditorView {
     private highlightedLine: number | null = null;
     private diagnostics: EditorDiagnostic[] = [];
     private searchMatches: SearchMatchRange[] = [];
+    private highlightActiveLine = true;
 
     private isComposing = false;
     private textInputHandler: TextInputHandler | null = null;
@@ -209,6 +219,45 @@ export class EditorView {
             this.syncOverlays(this.lastModel);
         } else {
             this.traceRowElement.style.display = "none";
+        }
+    }
+
+    updateDisplayOptions(options: EditorViewDisplayOptions): void {
+        if (options.showLineNumbers !== undefined) {
+            this.gutter.style.display = options.showLineNumbers ? "" : "none";
+        }
+        if (options.highlightActiveLine !== undefined) {
+            this.highlightActiveLine = options.highlightActiveLine;
+            this.activeRowElement.style.display = options.highlightActiveLine ? "" : "none";
+        }
+        if (options.showWhitespace !== undefined) {
+            this.container.classList.toggle("yl-hide-whitespace", !options.showWhitespace);
+        }
+        if (options.wordWrap !== undefined) {
+            this.container.classList.toggle("yl-word-wrap", options.wordWrap);
+        }
+        let metricsChanged = false;
+        if (options.fontSize !== undefined && Number.isFinite(options.fontSize)) {
+            this.container.style.fontSize = `${options.fontSize}px`;
+            metricsChanged = true;
+        }
+        if (options.fontFamily !== undefined && options.fontFamily.trim().length > 0) {
+            this.container.style.fontFamily = options.fontFamily;
+            metricsChanged = true;
+        }
+        if (metricsChanged) {
+            this.refreshMetrics();
+        } else if (this.lastModel) {
+            this.syncOverlays(this.lastModel);
+        }
+    }
+
+    refreshMetrics(): void {
+        this.fontservice.init();
+        this.lastCharHeight = -1;
+        this.clearRowCaches();
+        if (this.lastModel) {
+            this.render(this.lastModel);
         }
     }
 
@@ -566,8 +615,13 @@ export class EditorView {
         this.inputDetectorEl.style.top = `${caretTop}px`;
         this.inputDetectorEl.style.left = `${caretLeft}px`;
 
-        this.activeRowElement.style.top = `${caretTop}px`;
-        this.activeRowElement.style.height = `${charHeight}px`;
+        if (this.highlightActiveLine) {
+            this.activeRowElement.style.display = "";
+            this.activeRowElement.style.top = `${caretTop}px`;
+            this.activeRowElement.style.height = `${charHeight}px`;
+        } else {
+            this.activeRowElement.style.display = "none";
+        }
 
         if (this.highlightedLine !== null && this.highlightedLine >= 0 && this.highlightedLine < doc.getLineCount()) {
             this.traceRowElement.style.display = "block";

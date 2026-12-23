@@ -95,4 +95,12 @@ export class Keymap {
     resolve(cmd: string): EditorIntent | undefined {
         return this.bindings.get(cmd);
     }
+
+    setBindings(entries: [string, EditorIntent][]): void {
+        this.bindings = new Map<CommandID, EditorIntent>(entries);
+    }
+
+    getBindings(): [string, EditorIntent][] {
+        return Array.from(this.bindings.entries());
+    }
 }

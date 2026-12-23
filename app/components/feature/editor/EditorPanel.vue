@@ -4,6 +4,7 @@ import EditorPresenter from '../../../lib/core/editor/presenter/EditorPresenter'
 import { YaslSyntaxHighlighter } from '../../../lib/core/editor/services/YaslSyntaxHighlighter';
 import { EditorView } from '../../../lib/core/editor/view/EditorView';
 import { compileAndRunYasl } from '../../../lib/core/yasl/runner';
+import type { KeybindingPresetId } from '../../../lib/core/settings/types';
 import type { YTracer } from '../../../lib/core/yasl/tracer/YTracers';
 import SplitPane from '../../ui/SplitPane.vue';
 import EditorToolbar from './EditorToolbar.vue';
@@ -30,6 +31,46 @@ const props = defineProps({
         type: Boolean,
         required: false,
         default: true,
+    },
+    monoFont: {
+        type: String,
+        required: false,
+        default: "'JetBrains Mono', monospace",
+    },
+    fontSize: {
+        type: Number,
+        required: false,
+        default: 14,
+    },
+    showLineNumbers: {
+        type: Boolean,
+        required: false,
+        default: true,
+    },
+    highlightActiveLine: {
+        type: Boolean,
+        required: false,
+        default: true,
+    },
+    showWhitespace: {
+        type: Boolean,
+        required: false,
+        default: true,
+    },
+    wordWrap: {
+        type: Boolean,
+        required: false,
+        default: false,
+    },
+    keybindingPreset: {
+        type: String as PropType<KeybindingPresetId>,
+        required: false,
+        default: 'default',
+    },
+    keybindingOverrides: {
+        type: Object as PropType<Record<string, string>>,
+        required: false,
+        default: () => ({}),
     },
 });
 
@@ -61,6 +102,15 @@ onMounted(() => {
     presenter?.updateSettings({
         tabSize: props.tabSize,
         useSoftTabs: props.useSoftTabs,
+    });
+    presenter?.updateKeybindings(props.keybindingPreset, props.keybindingOverrides);
+    editorView.updateDisplayOptions({
+        showLineNumbers: props.showLineNumbers,
+        highlightActiveLine: props.highlightActiveLine,
+        showWhitespace: props.showWhitespace,
+        wordWrap: props.wordWrap,
+        fontSize: props.fontSize,
+        fontFamily: props.monoFont,
     });
     presenter?.onCodeChange((newCode) => {
         editorView?.setDiagnostics([]);
@@ -94,6 +144,33 @@ watch(() => props.activeLine, (line) => {
 watch(() => [props.tabSize, props.useSoftTabs] as const, ([size, soft]) => {
     presenter?.updateSettings({ tabSize: size, useSoftTabs: soft });
 });
+watch(
+    () => [
+        props.showLineNumbers,
+        props.highlightActiveLine,
+        props.showWhitespace,
+        props.wordWrap,
+        props.fontSize,
+        props.monoFont,
+    ] as const,
+    ([showLineNumbers, highlightActiveLine, showWhitespace, wordWrap, fontSize, monoFont]) => {
+        editorView?.updateDisplayOptions({
+            showLineNumbers,
+            highlightActiveLine,
+            showWhitespace,
+            wordWrap,
+            fontSize,
+            fontFamily: monoFont,
+        });
+    },
+);
+watch(
+    () => [props.keybindingPreset, props.keybindingOverrides] as const,
+    ([preset, overrides]) => {
+        presenter?.updateKeybindings(preset, overrides);
+    },
+    { deep: true },
+);
 
 function pushLog(text: string, level: 'info' | 'error' = 'info') {
     consoleLogs.value.push({

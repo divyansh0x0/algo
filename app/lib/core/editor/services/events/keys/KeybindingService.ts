@@ -18,6 +18,10 @@ export class KeybindingService {
     private keymap = new Keymap();
     private textSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
 
+    setBindings(entries: [string, EditorIntent][]): void {
+        this.keymap.setBindings(entries);
+    }
+
     resolve(ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, code: string, key: string): EditorIntent | undefined {
         if (IGNORED_KEYS.has(key)) {
             return undefined;

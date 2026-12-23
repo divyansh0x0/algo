@@ -26,8 +26,8 @@ export interface ESRenderOptions {
 
 export class ESRender implements EntitySystem {
     private readonly cellSize: number;
-    private readonly showGrid: boolean;
-    private readonly showDebugHud: boolean;
+    private showGrid: boolean;
+    private showDebugHud: boolean;
 
     private renderers = new Map<ComponentClass, Renderer>([
         [ECRectangle, this.renderRectangle.bind(this)],
@@ -43,7 +43,16 @@ export class ESRender implements EntitySystem {
     constructor(private ctx: CanvasRenderingContext2D, options: ESRenderOptions = {}) {
         this.cellSize = options.cellSize ?? 30;
         this.showGrid = options.showGrid ?? true;
-        this.showDebugHud = options.showDebugHud ?? true;
+        this.showDebugHud = options.showDebugHud ?? false;
+    }
+
+    setOptions(options: Partial<Pick<ESRenderOptions, "showGrid" | "showDebugHud">>): void {
+        if (options.showGrid !== undefined) {
+            this.showGrid = options.showGrid;
+        }
+        if (options.showDebugHud !== undefined) {
+            this.showDebugHud = options.showDebugHud;
+        }
     }
 
     start(): boolean {

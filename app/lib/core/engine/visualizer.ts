@@ -42,6 +42,7 @@ class VArray implements VObject {
     private layout?: Entity;
     private children: Entity[] = [];
     private itemEntities: Entity[] = [];
+    private indexEntities: Entity[] = [];
     private activeIndices: number[] = [];
     private stackLayout?: ECStackLayout;
 
@@ -50,6 +51,7 @@ class VArray implements VObject {
         private world: World,
         private name = "unknown",
         private initialActiveIndices: number[] = [],
+        private showIndices = true,
     ) {
     }
 
@@ -77,11 +79,9 @@ class VArray implements VObject {
             this.itemEntities.push(elEntity);
             this.children.push(elEntity);
 
-            const indexEntity = this.world.createEntity();
-            this.world.addComponent(indexEntity, new ECPosition(slotX, INDEX_OFFSET_Y))
-                .addComponent(indexEntity, new ECText(String(i), 12, DEFAULT_CANVAS_FONT_FAMILY))
-                .addComponent(indexEntity, new ECTextColor(undefined, "textSecondary"));
-            this.children.push(indexEntity);
+            if (this.showIndices) {
+                this.spawnIndexEntity(slotX, i);
+            }
 
             slotX += CELL_SIZE + CELL_SPACING;
         }
@@ -89,11 +89,40 @@ class VArray implements VObject {
         this.setActiveIndices(this.initialActiveIndices);
     }
 
+    setShowIndices(show: boolean): void {
+        if (this.showIndices === show) return;
+        this.showIndices = show;
+        if (!show) {
+            if (this.indexEntities.length > 0) {
+                this.world.deleteEntities(...this.indexEntities);
+                this.children = this.children.filter((e) => !this.indexEntities.includes(e));
+                this.indexEntities = [];
+            }
+            return;
+        }
+        const totalWidth = this.internalArr.length * CELL_SIZE + Math.max(0, this.internalArr.length - 1) * CELL_SPACING;
+        let slotX = -totalWidth / 2 + CELL_SIZE / 2;
+        for (let i = 0; i < this.internalArr.length; i++) {
+            this.spawnIndexEntity(slotX, i);
+            slotX += CELL_SIZE + CELL_SPACING;
+        }
+    }
+
+    private spawnIndexEntity(slotX: number, index: number): void {
+        const indexEntity = this.world.createEntity();
+        this.world.addComponent(indexEntity, new ECPosition(slotX, INDEX_OFFSET_Y))
+            .addComponent(indexEntity, new ECText(String(index), 12, DEFAULT_CANVAS_FONT_FAMILY))
+            .addComponent(indexEntity, new ECTextColor(undefined, "textSecondary"));
+        this.indexEntities.push(indexEntity);
+        this.children.push(indexEntity);
+    }
+
     kill(): void {
         if (this.layout !== undefined) this.world.deleteEntity(this.layout);
         if (this.children.length > 0) this.world.deleteEntities(...this.children);
         this.children = [];
         this.itemEntities = [];
+        this.indexEntities = [];
         this.activeIndices = [];
     }
 
@@ -146,12 +175,16 @@ class VArray implements VObject {
 
 export class Visualizer {
     private world?: World;
+    private renderSystem?: ESRender;
+    private showArrayIndices = true;
+    private showDebugHud = false;
     private vobjects = new Map<string, VObject>();
 
     setScene(world: World, ctx: CanvasRenderingContext2D): void {
         this.world = world;
+        this.renderSystem = new ESRender(ctx, { showDebugHud: this.showDebugHud });
 
-        world.addSystem(new ESRender(ctx));
+        world.addSystem(this.renderSystem);
         world.addSystem(new KinematicsSystem());
         world.addSystem(new TransitionSystem());
         world.addSystem(new ESStackLayout());
@@ -162,11 +195,25 @@ export class Visualizer {
         world.addResource(new ERMouse(ctx));
     }
 
+    setShowArrayIndices(show: boolean): void {
+        this.showArrayIndices = show;
+        for (const obj of this.vobjects.values()) {
+            if (obj instanceof VArray) {
+                obj.setShowIndices(show);
+            }
+        }
+    }
+
+    setShowDebugHud(show: boolean): void {
+        this.showDebugHud = show;
+        this.renderSystem?.setOptions({ showDebugHud: show });
+    }
+
     addArray(name: string, values: VisualValueType[], activeIndices: number[] = []): void {
         if (!this.world) {
             return;
         }
-        const vArrObj = new VArray(values, this.world, name, activeIndices);
+        const vArrObj = new VArray(values, this.world, name, activeIndices, this.showArrayIndices);
         this.insertObj(name, vArrObj);
     }
 

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { World } from '../lib/core/engine';
 import type { YTracer } from '../lib/core/yasl/tracer/YTracers';
 import { PLAYBACK_SPEEDS, useVisualizerEngine } from '../composables/useVisualizerEngine';
@@ -59,7 +59,18 @@ function resetExample(): void {
     saveDraft(DEFAULT_EXAMPLE_CODE);
 }
 
+const settingsStore = useSettings();
 const playback = useVisualizerEngine();
+
+watch(
+    () => settingsStore.settings.value.visualizer,
+    (vis) => {
+        playback.setSpeed(vis.speed);
+        playback.setShowArrayIndices(vis.showArrayIndices);
+        playback.setShowDebugHud(vis.showDebugHud);
+    },
+    { deep: true, immediate: true },
+);
 
 const seekValue = computed(() => Math.max(0, playback.currentStep.value + 1));
 const seekMax = computed(() => Math.max(0, playback.totalSteps.value));
@@ -97,7 +108,9 @@ function onRun(traces: YTracer[]) {
 
 function onSpeedChange(event: Event) {
     const target = event.target as HTMLSelectElement;
-    playback.setSpeed(Number(target.value));
+    const nextSpeed = Number(target.value);
+    playback.setSpeed(nextSpeed);
+    settingsStore.updateVisualizer({ speed: nextSpeed });
 }
 
 function onSeek(event: Event) {
@@ -118,6 +131,16 @@ function onSeek(event: Event) {
                     <EditorPanel
                         :code="code"
                         :active-line="playback.activeLine.value"
+                        :tab-size="settingsStore.settings.value.editor.tabSize"
+                        :use-soft-tabs="settingsStore.settings.value.editor.useSoftTabs"
+                        :mono-font="settingsStore.settings.value.editor.monoFont"
+                        :font-size="settingsStore.settings.value.editor.fontSize"
+                        :show-line-numbers="settingsStore.settings.value.editor.showLineNumbers"
+                        :highlight-active-line="settingsStore.settings.value.editor.highlightActiveLine"
+                        :show-whitespace="settingsStore.settings.value.editor.showWhitespace"
+                        :word-wrap="settingsStore.settings.value.editor.wordWrap"
+                        :keybinding-preset="settingsStore.settings.value.keybindings.preset"
+                        :keybinding-overrides="settingsStore.settings.value.keybindings.overrides"
                         @code-change="onCodeChange"
                         @run-complete="onRun"
                     >

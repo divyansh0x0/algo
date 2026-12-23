@@ -108,6 +108,14 @@ export function useVisualizerEngine() {
         controller.setSpeed(nextSpeed);
     }
 
+    function setShowArrayIndices(show: boolean) {
+        visualizer.setShowArrayIndices(show);
+    }
+
+    function setShowDebugHud(show: boolean) {
+        visualizer.setShowDebugHud(show);
+    }
+
     onUnmounted(() => {
         unsubscribe();
         controller.dispose();
@@ -136,5 +144,7 @@ export function useVisualizerEngine() {
         jumpTo,
         reset,
         setSpeed,
+        setShowArrayIndices,
+        setShowDebugHud,
     };
 }

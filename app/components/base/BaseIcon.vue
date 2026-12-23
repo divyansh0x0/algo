@@ -17,6 +17,7 @@ const ICON_PATHS: Record<string, string> = {
     'settings': 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm0-6v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.41 1.41M7.05 16.95l-1.41 1.41m12.72 0-1.41-1.41M7.05 7.05 5.64 5.64',
     'trash': 'M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3',
     'drag': 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
+    'close': 'M6 6l12 12M18 6 6 18',
 };
 
 const pathData = computed(() => ICON_PATHS[props.name] ?? '');
