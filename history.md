@@ -6,6 +6,13 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Fix Editor Keyboard Focus and Textarea Input
+- Removed `tabIndex = -1` from `this.textLayer` in `app/lib/core/editor/view/EditorView.ts` so mouse clicks stop stealing focus from the hidden `<textarea>` input detector.
+- Prevented default browser focus transfer on non-scrollbar `mousedown` inside `textLayer`, focused `this.inputDetectorEl` with `{ preventScroll: true }`, and added matching gutter click focus handling cleaned up in `dispose()`.
+- Overrode inherited `user-select: none` on `.yl-editor-input-detector` in `app/assets/css/code.css` with `user-select: text` and reset textarea chrome (`padding`, `border`, `margin`, `background`, `color`).
+- Added a regression test in `tests/ui/EditorView.test.ts` verifying focus stays on `textarea.yl-editor-input-detector` after clicking `.yl-text-layer` and that both `keydown` and `input` events update editor content.
+- Verified `npm test` (23 files, 105 tests passing), `npm run typecheck` (zero errors), and `npm run lint` (zero errors, zero warnings).
+
 ## 2026-12-23 — Phase 5 Fast Editor Data and Editing Features
 - Benchmark and document storage: measured 10,001-line (280,000-byte) baseline (`insert200Ms: 145.15`, `delete200Ms: 138.35`, `lookup1000Ms: 0.43`), added Piece Table in `app/lib/core/editor/model/PieceTable.ts`, updated `app/lib/core/editor/model/EditorLineTable.ts` for incremental `applyEdit()`, and switched `app/lib/core/editor/model/DocumentModel.ts` to Piece Table plus dirty line range tracking (`insert200Ms: 3.76`, `delete200Ms: 2.52`, `lookup1000Ms: 0.23`).
 - Undo history and settings: updated `app/lib/core/editor/operations/EditorOperation.ts`, `EOpInsertText.ts`, `EOpDeleteText.ts`, and `OperationDispatcher.ts` with word and pause grouping, `runGrouped()`, a 200-entry cap, and before and after caret and selection snapshots. Updated `app/lib/core/editor/model/EditorModel.ts` to default `tabSize` to `4` with configurable `useSoftTabs`.

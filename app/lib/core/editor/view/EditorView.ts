@@ -55,6 +55,7 @@ export class EditorView {
     private readonly handleCompositionEndBound: (event: CompositionEvent) => void;
     private readonly handleInputBound: (event: Event) => void;
     private readonly handleDblClickBound: (event: MouseEvent) => void;
+    private readonly handleGutterMouseDownBound: (event: MouseEvent) => void;
     private lastModel: EditorModel | null = null;
     private highlightedLine: number | null = null;
     private diagnostics: EditorDiagnostic[] = [];
@@ -102,7 +103,6 @@ export class EditorView {
         this.textLayer.appendChild(this.rowsSpacer);
         this.gutter.appendChild(this.gutterSpacer);
 
-        this.textLayer.tabIndex = -1;
         this.inputDetectorEl.rows = 1;
         this.inputDetectorEl.setAttribute("aria-label", "Code editor");
         this.inputDetectorEl.setAttribute("autocomplete", "off");
@@ -185,6 +185,12 @@ export class EditorView {
         };
         this.textLayer.addEventListener("mousedown", this.handleDblClickBound);
 
+        this.handleGutterMouseDownBound = (event: MouseEvent) => {
+            event.preventDefault();
+            this.inputDetectorEl.focus({ preventScroll: true });
+        };
+        this.gutter.addEventListener("mousedown", this.handleGutterMouseDownBound);
+
         this.fontservice = new FontService(container);
         this.fontservice.init();
 
@@ -245,10 +251,16 @@ export class EditorView {
 
     onMouseDown(handler: MouseEventHandler): void {
         this.textLayer.onmousedown = (e) => {
+            const rect = this.textLayer.getBoundingClientRect();
+            const onScrollbar = (this.textLayer.clientWidth > 0 && e.clientX - rect.left >= this.textLayer.clientWidth)
+                || (this.textLayer.clientHeight > 0 && e.clientY - rect.top >= this.textLayer.clientHeight);
+            if (!onScrollbar) {
+                e.preventDefault();
+            }
             if (e.detail < 2) {
                 handler(e);
             }
-            this.inputDetectorEl.focus();
+            this.inputDetectorEl.focus({ preventScroll: true });
         };
     }
 
@@ -738,6 +750,7 @@ export class EditorView {
         }
         this.textLayer.removeEventListener("scroll", this.handleScrollBound);
         this.textLayer.removeEventListener("mousedown", this.handleDblClickBound);
+        this.gutter.removeEventListener("mousedown", this.handleGutterMouseDownBound);
         this.inputDetectorEl.removeEventListener("compositionstart", this.handleCompositionStartBound);
         this.inputDetectorEl.removeEventListener("compositionend", this.handleCompositionEndBound);
         this.inputDetectorEl.removeEventListener("input", this.handleInputBound);

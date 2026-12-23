@@ -101,4 +101,43 @@ describe('EditorView security, incremental highlighting, and DOM rendering', () 
         view.dispose();
         container.remove();
     });
+
+    it('keeps focus on textarea after clicking text layer and accepts keyboard input', () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+
+        const view = new EditorView(container, {
+            highlighter: new YaslSyntaxHighlighter(),
+            presenterFactory: (v) => new EditorPresenter(v),
+        });
+        view.setCode('hi');
+
+        const textLayer = container.querySelector('.yl-text-layer') as HTMLDivElement;
+        const inputEl = container.querySelector('textarea.yl-editor-input-detector') as HTMLTextAreaElement;
+        expect(textLayer.getAttribute('tabindex')).toBeNull();
+
+        const mouseDownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 });
+        textLayer.dispatchEvent(mouseDownEvent);
+
+        expect(mouseDownEvent.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(inputEl);
+
+        const keyEvent = new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true, cancelable: true });
+        document.activeElement?.dispatchEvent(keyEvent);
+        view.flushRender();
+
+        expect(view.getCode()).toBe('xhi');
+        expect(textLayer.textContent).toBe('xhi');
+
+        // Also accepts direct input events (IME / mobile keyboards).
+        inputEl.value = '!';
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+        view.flushRender();
+
+        expect(view.getCode()).toBe('x!hi');
+        expect(textLayer.textContent).toBe('x!hi');
+
+        view.dispose();
+        container.remove();
+    });
 });
