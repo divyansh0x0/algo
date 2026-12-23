@@ -205,6 +205,11 @@ export function useVisualizerEngine() {
         controller.reset();
     }
 
+    function clear() {
+        controller.clear();
+        visualizer.resetCamera();
+    }
+
     function setSpeed(nextSpeed: number) {
         controller.setSpeed(nextSpeed);
     }
@@ -247,6 +252,7 @@ export function useVisualizerEngine() {
         stepBack,
         jumpTo,
         reset,
+        clear,
         setSpeed,
         setShowArrayIndices,
         setShowDebugHud,

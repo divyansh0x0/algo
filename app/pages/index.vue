@@ -65,6 +65,7 @@ function selectPreset(presetId: string | number): void {
         clearTimeout(saveDraftTimer);
         saveDraftTimer = null;
     }
+    playback.clear();
     code.value = preset.code;
     saveDraft(preset.code);
 }

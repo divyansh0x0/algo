@@ -173,6 +173,15 @@ export class PlaybackController {
         this.notify();
     }
 
+    clear(): void {
+        this.stopTimer();
+        this.isPlaying = false;
+        this.snapshots = [];
+        this.currentStep = -1;
+        this.sink.resetScene();
+        this.notify();
+    }
+
     setSpeed(speed: number): void {
         if (!Number.isFinite(speed)) return;
         this.speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, speed));

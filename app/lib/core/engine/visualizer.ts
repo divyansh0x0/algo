@@ -627,6 +627,13 @@ export class Visualizer {
         this.world?.clearAllEntities();
     }
 
+    resetCamera(): void {
+        const camera = this.world?.getResource(ERCamera);
+        if (!camera) return;
+        camera.cancelPan();
+        camera.position.set(0, 0);
+    }
+
     getVariableNames(): string[] {
         return this.boxOrder.map(key => this.boxes.get(key)?.label ?? key);
     }

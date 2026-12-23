@@ -50,4 +50,33 @@ describe('useVisualizerEngine swap callout steps', () => {
         vi.advanceTimersByTime(SWAP_STEP_OFFSET_MS * 3);
         expect(engine.activeCallout.value).toBeNull();
     });
+
+    it('clears snapshots, callout timers, active highlights, and playback state on clear()', () => {
+        vi.useFakeTimers();
+        const result = compileAndRunYasl(`
+            let arr = [4, 2]
+            arr.swap(0, 1)
+        `);
+        expect(result.hasErrors).toBe(false);
+
+        const engine = useVisualizerEngine();
+        engine.loadTraces(result.traces, true);
+        engine.stepForward();
+        expect(engine.totalSteps.value).toBeGreaterThan(0);
+        expect(engine.activeCallout.value?.activeLineOffset).toBe(0);
+
+        engine.clear();
+        expect(engine.currentStep.value).toBe(-1);
+        expect(engine.totalSteps.value).toBe(0);
+        expect(engine.hasSteps.value).toBe(false);
+        expect(engine.hasVisuals.value).toBe(false);
+        expect(engine.isPlaying.value).toBe(false);
+        expect(engine.activeLine.value).toBeNull();
+        expect(engine.activeSpan.value).toBeNull();
+        expect(engine.activeCallout.value).toBeNull();
+        expect(engine.stepLabel.value).toBe('0 / 0');
+
+        vi.advanceTimersByTime(SWAP_STEP_OFFSET_MS * 3);
+        expect(engine.activeCallout.value).toBeNull();
+    });
 });

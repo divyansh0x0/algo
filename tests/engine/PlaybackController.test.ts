@@ -273,6 +273,17 @@ describe('PlaybackController', () => {
         expect(controller.getState().currentStep).toBe(2);
         expect(controller.getState().isPlaying).toBe(false);
 
+        controller.clear();
+        expect(controller.getState()).toMatchObject({
+            currentStep: -1,
+            totalSteps: 0,
+            isPlaying: false,
+            activeLine: null,
+            activeSpan: null,
+            activeCallout: null,
+            hasVisuals: false,
+        });
+
         controller.dispose();
     });
 });

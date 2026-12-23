@@ -6,6 +6,12 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Clear Full Playback State When Switching Presets
+- Added `clear()` to `PlaybackController.ts` to stop timers, clear loaded snapshots, reset `currentStep` to `-1`, reset the scene, and notify listeners with empty state (`totalSteps: 0`, `activeLine: null`, `activeSpan: null`, `activeCallout: null`, `hasVisuals: false`).
+- Added `resetCamera()` to `app/lib/core/engine/visualizer.ts` to cancel active camera pans and return camera position to `(0, 0)` without resetting camera during snapshot seeks.
+- Exposed `clear()` from `app/composables/useVisualizerEngine.ts` (calling `controller.clear()` and `visualizer.resetCamera()`) and called `playback.clear()` inside `selectPreset` in `app/pages/index.vue`.
+- Added `clear()` coverage in `tests/engine/PlaybackController.test.ts` and `tests/engine/useVisualizerEngine.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
 ## 2026-12-23 — Highlight Each Swap Step Inside the IDE Callout Modal
 - Exported `SWAP_STEP_DURATION_MS` and `SWAP_STEP_OFFSET_MS` from `app/lib/core/engine/visualizer.ts` and reused them in `swapArrayElements` so modal timing stays locked to canvas ghost-copy timing.
 - Added `isReverse` to `PlaybackStepMeta` in `app/lib/core/playback/PlaybackController.ts` so reverse steps never trigger forward callout sub-step progression.
