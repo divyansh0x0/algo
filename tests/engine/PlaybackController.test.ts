@@ -171,6 +171,43 @@ describe('visualizerAdapter memory space commands and snapshots', () => {
         expect(last.vars.map(v => v.name)).toContain('i');
         expect(last.vars.map(v => v.name)).toContain('inner');
     });
+
+    it('emits function callout metadata and runs user function steps faster', () => {
+        vi.useFakeTimers();
+        const result = compileAndRunYasl(`
+            let arr = [5, 2]
+            fn mySwap(a, i, j) {
+                let tmp = a[i]
+                a[i] = a[j]
+                a[j] = tmp
+            }
+            mySwap(arr, 0, 1)
+        `);
+        expect(result.hasErrors).toBe(false);
+
+        const snapshots = buildVisualSnapshots(result.traces);
+        const insideFn = snapshots.find(s => s.inFunction);
+        expect(insideFn).toBeDefined();
+        expect(insideFn!.fnCallout?.spec.title).toBe('fn mySwap(a, i, j)');
+        expect(insideFn!.fnCallout?.spec.lines.length).toBeGreaterThan(1);
+        expect(insideFn!.description).toContain('mySwap():');
+
+        const sink = {
+            resetScene: vi.fn(),
+            applyCommand: vi.fn(),
+            applySnapshot: vi.fn(),
+        };
+        const controller = new PlaybackController(sink);
+        controller.load(result.traces, false);
+
+        // Jump right onto the first step inside mySwap, then verify faster 450ms playback interval.
+        const fnIdx = snapshots.findIndex(s => s.inFunction);
+        controller.jumpTo(fnIdx);
+        controller.resume();
+        vi.advanceTimersByTime(460);
+        expect(controller.getState().currentStep).toBe(fnIdx + 1);
+        controller.dispose();
+    });
 });
 
 describe('PlaybackController', () => {
@@ -199,12 +236,15 @@ describe('PlaybackController', () => {
 
         controller.stepBack();
         expect(controller.getState().currentStep).toBe(0);
-        expect(sink.applyCommand).toHaveBeenLastCalledWith(expect.objectContaining({
-            kind: 'swapArray',
-            name: 'arr',
-            index1: 1,
-            index2: 0,
-        }));
+        expect(sink.applyCommand).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                kind: 'swapArray',
+                name: 'arr',
+                index1: 1,
+                index2: 0,
+            }),
+            expect.objectContaining({ description: expect.any(String) }),
+        );
         expect(sink.applySnapshot).not.toHaveBeenCalled();
 
         controller.jumpTo(2);

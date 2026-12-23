@@ -9,6 +9,7 @@ import {
     ECClipRect,
     ECCounterSlide,
     ECDrawableStyle,
+    ECFloatingCallout,
     ECGhostFlight,
     ECMoveTo,
     ECOpacity,
@@ -65,6 +66,12 @@ export interface IndexLinkSpec {
     role?: ArrowRole;
 }
 
+export interface FunctionCalloutSpec {
+    title: string;
+    lines: string[];
+    activeLineOffset: number;
+}
+
 const CELL_SIZE = 72;
 const INDEX_SEG_HEIGHT = 20;
 const INDEX_SEG_WIDTH = 22;
@@ -78,6 +85,11 @@ const CELL_RADIUS = 0;
 const MEMORY_GAP_X = 48;
 const MEMORY_GAP_Y = 72;
 const MAX_ROW_WIDTH = 780;
+const FILE_PAD_X = 32;
+const FILE_PAD_TOP = 38;
+const FILE_PAD_BOTTOM = 28;
+const FILE_FILL_ALPHA = 0.28;
+const STATUS_OFFSET_Y = 26;
 
 interface BoxEntityRef {
     entity: Entity;
@@ -133,6 +145,12 @@ export class Visualizer {
     private renderSystem?: ESRender;
     private showArrayIndices = true;
     private showDebugHud = false;
+    private fileName = "main.yasl";
+    private fileBounds: { x: number; y: number; width: number; height: number } | null = null;
+    private fileFrameEntity?: Entity;
+    private fileLabelEntity?: Entity;
+    private statusEntity?: Entity;
+    private lastStatusText = "";
     private boxes = new Map<string, VMemoryBox>();
     private boxOrder: string[] = [];
     private tempEntities: Entity[] = [];
@@ -177,6 +195,89 @@ export class Visualizer {
     setShowDebugHud(show: boolean): void {
         this.showDebugHud = show;
         this.renderSystem?.setOptions({ showDebugHud: show });
+    }
+
+    setFileName(name: string): void {
+        this.fileName = name;
+        if (this.world && this.fileLabelEntity) {
+            const text = this.world.getComponent(this.fileLabelEntity, ECText);
+            if (text) text.text = name;
+        }
+    }
+
+    getFileBounds(): { x: number; y: number; width: number; height: number } | null {
+        return this.fileBounds ? { ...this.fileBounds } : null;
+    }
+
+    setOperationStatus(text: string, delayMs = 0): void {
+        if (!this.world || !this.fileBounds) return;
+        const trimmed = text.trim();
+        if (!trimmed) return;
+
+        const targetX = this.fileBounds.x;
+        const targetY = this.fileBounds.y + this.fileBounds.height * 0.5 + STATUS_OFFSET_Y;
+
+        if (!this.statusEntity) {
+            const entity = this.world.createEntity();
+            this.world.addComponent(entity, new ECPosition(targetX, targetY + 8))
+                .addComponent(entity, new ECText(trimmed, 13, DEFAULT_CANVAS_FONT_FAMILY))
+                .addComponent(entity, new ECTextColor(undefined, "textPrimary"))
+                .addComponent(entity, new ECZOrder(190))
+                .addComponent(entity, new ECOpacity(0))
+                .addComponent(entity, new ECOpacityTransition(0, 1, 220, delayMs))
+                .addComponent(entity, new ECMoveTo(new Vector2D(targetX, targetY + 8), new Vector2D(targetX, targetY), 220, Easings.easeInOutCubic, delayMs));
+            this.statusEntity = entity;
+            this.lastStatusText = trimmed;
+            return;
+        }
+
+        const textComp = this.world.getComponent(this.statusEntity, ECText);
+        if (textComp) textComp.text = trimmed;
+        const pos = this.world.getComponent(this.statusEntity, ECPosition);
+        if (trimmed !== this.lastStatusText) {
+            this.lastStatusText = trimmed;
+            this.world.addComponent(this.statusEntity, new ECOpacity(0));
+            this.world.addComponent(this.statusEntity, new ECOpacityTransition(0, 1, 220, delayMs));
+            if (pos) {
+                pos.set(targetX, targetY + 8);
+                this.world.addComponent(
+                    this.statusEntity,
+                    new ECMoveTo(new Vector2D(targetX, targetY + 8), new Vector2D(targetX, targetY), 220, Easings.easeInOutCubic, delayMs),
+                );
+            }
+        } else if (pos) {
+            this.world.addComponent(
+                this.statusEntity,
+                new ECMoveTo(pos.copy(), new Vector2D(targetX, targetY), 220, Easings.easeInOutCubic),
+            );
+        }
+    }
+
+    showFunctionCallout(target: ValueTarget, spec: FunctionCalloutSpec, delayMs = 0): void {
+        if (!this.world) return;
+        const targetEntity = this.resolveTargetAnchor(target);
+        if (!targetEntity) return;
+        const targetPos = this.world.getComponent(targetEntity, ECPosition);
+        const targetAabb = this.world.getComponent(targetEntity, ECAxisAlignedBoundingBox);
+        if (!targetPos || !targetAabb) return;
+
+        const longestLine = Math.max(spec.title.length, ...spec.lines.map(l => l.length));
+        const width = Math.max(190, Math.min(340, Math.ceil(longestLine * 6.9 + 24)));
+        const callout = new ECFloatingCallout(spec.title, spec.lines, spec.activeLineOffset, targetEntity, width);
+        const calloutX = targetPos.x;
+        const calloutY = targetPos.y - targetAabb.halfHeight - callout.height * 0.5 - 24;
+
+        const entity = this.world.createEntity();
+        this.world.addComponent(entity, new ECPosition(calloutX, calloutY - 6))
+            .addComponent(entity, callout)
+            .addComponent(entity, new ECZOrder(210))
+            .addComponent(entity, new ECOpacity(0))
+            .addComponent(entity, new ECOpacityTransition(0, 1, 200, delayMs))
+            .addComponent(
+                entity,
+                new ECMoveTo(new Vector2D(calloutX, calloutY - 6), new Vector2D(calloutX, calloutY), 200, Easings.easeInOutCubic, delayMs),
+            );
+        this.tempEntities.push(entity);
     }
 
     focusOnTargets(targets: ValueTarget[]): number {
@@ -543,6 +644,11 @@ export class Visualizer {
         }
         this.boxes.clear();
         this.boxOrder = [];
+        this.fileBounds = null;
+        this.fileFrameEntity = undefined;
+        this.fileLabelEntity = undefined;
+        this.statusEntity = undefined;
+        this.lastStatusText = "";
         this.world?.clearAllEntities();
     }
 
@@ -910,6 +1016,114 @@ export class Visualizer {
                 cursorX += box.width + MEMORY_GAP_X;
             }
             cursorY += row.height + MEMORY_GAP_Y;
+        }
+
+        this.updateFileFrame(animate);
+    }
+
+    private updateFileFrame(animate: boolean): void {
+        if (!this.world) return;
+        if (this.boxOrder.length === 0) {
+            if (this.fileFrameEntity) {
+                this.world.deleteEntity(this.fileFrameEntity);
+                this.fileFrameEntity = undefined;
+            }
+            if (this.fileLabelEntity) {
+                this.world.deleteEntity(this.fileLabelEntity);
+                this.fileLabelEntity = undefined;
+            }
+            if (this.statusEntity) {
+                this.world.deleteEntity(this.statusEntity);
+                this.statusEntity = undefined;
+                this.lastStatusText = "";
+            }
+            this.fileBounds = null;
+            return;
+        }
+
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const name of this.boxOrder) {
+            const box = this.boxes.get(name);
+            if (!box) continue;
+            minX = Math.min(minX, box.worldX - box.width * 0.5);
+            maxX = Math.max(maxX, box.worldX + box.width * 0.5);
+            minY = Math.min(minY, box.worldY - box.height * 0.5);
+            maxY = Math.max(maxY, box.worldY + box.height * 0.5);
+        }
+
+        const frameMinX = minX - FILE_PAD_X;
+        const frameMaxX = maxX + FILE_PAD_X;
+        const frameMinY = minY - FILE_PAD_TOP;
+        const frameMaxY = maxY + FILE_PAD_BOTTOM;
+        const width = frameMaxX - frameMinX;
+        const height = frameMaxY - frameMinY;
+        const centerX = (frameMinX + frameMaxX) * 0.5;
+        const centerY = (frameMinY + frameMaxY) * 0.5;
+
+        this.fileBounds = { x: centerX, y: centerY, width, height };
+
+        if (!this.fileFrameEntity) {
+            const frame = this.world.createEntity();
+            this.world.addComponent(frame, new ECPosition(centerX, centerY))
+                .addComponent(frame, new ECRectangle(width, height, ECDrawableStyle.FillAndStroke, CONTAINER_RADIUS, FILE_FILL_ALPHA))
+                .addComponent(frame, new ECBackgroundColor(undefined, "surface"))
+                .addComponent(frame, new ECBorderColor(undefined, "border"))
+                .addComponent(frame, new ECZOrder(-20));
+            this.fileFrameEntity = frame;
+        } else {
+            const rect = this.world.getComponent(this.fileFrameEntity, ECRectangle);
+            if (rect) {
+                rect.width = width;
+                rect.height = height;
+            }
+            const pos = this.world.getComponent(this.fileFrameEntity, ECPosition);
+            if (pos) {
+                if (animate) {
+                    this.world.addComponent(
+                        this.fileFrameEntity,
+                        new ECMoveTo(pos.copy(), new Vector2D(centerX, centerY), 260, Easings.easeInOutCubic),
+                    );
+                } else {
+                    pos.set(centerX, centerY);
+                }
+            }
+        }
+
+        const labelX = frameMinX;
+        const labelY = frameMinY - 12;
+        if (!this.fileLabelEntity) {
+            const label = this.world.createEntity();
+            this.world.addComponent(label, new ECPosition(labelX, labelY))
+                .addComponent(label, new ECText(this.fileName, 12, DEFAULT_CANVAS_FONT_FAMILY, 0, 0, "left"))
+                .addComponent(label, new ECTextColor(undefined, "textPrimary"))
+                .addComponent(label, new ECZOrder(110));
+            this.fileLabelEntity = label;
+        } else {
+            const pos = this.world.getComponent(this.fileLabelEntity, ECPosition);
+            if (pos) {
+                if (animate) {
+                    this.world.addComponent(
+                        this.fileLabelEntity,
+                        new ECMoveTo(pos.copy(), new Vector2D(labelX, labelY), 260, Easings.easeInOutCubic),
+                    );
+                } else {
+                    pos.set(labelX, labelY);
+                }
+            }
+        }
+
+        if (this.statusEntity) {
+            const pos = this.world.getComponent(this.statusEntity, ECPosition);
+            const targetY = centerY + height * 0.5 + STATUS_OFFSET_Y;
+            if (pos && (Math.abs(pos.x - centerX) > 1 || Math.abs(pos.y - targetY) > 1)) {
+                this.world.addComponent(
+                    this.statusEntity,
+                    new ECMoveTo(pos.copy(), new Vector2D(centerX, targetY), 220, Easings.easeInOutCubic),
+                );
+            }
         }
     }
 

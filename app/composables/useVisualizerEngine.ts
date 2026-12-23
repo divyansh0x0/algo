@@ -22,12 +22,13 @@ export function useVisualizerEngine() {
         resetScene() {
             visualizer.resetScene();
         },
-        applyCommand(command: VisualCommand) {
+        applyCommand(command: VisualCommand, meta) {
             visualizer.clearTransientDecorations();
+            let focusDelay = 0;
 
             switch (command.kind) {
                 case 'setVar': {
-                    const delayMs = visualizer.setVariable(
+                    focusDelay = visualizer.setVariable(
                         command.name,
                         command.value,
                         command.isScalar,
@@ -36,7 +37,7 @@ export function useVisualizerEngine() {
                         { focusCamera: true },
                     );
                     if (command.indexLink) {
-                        visualizer.showIndexLinks(command.indexLink, delayMs);
+                        visualizer.showIndexLinks(command.indexLink, focusDelay);
                     }
                     break;
                 }
@@ -44,21 +45,21 @@ export function useVisualizerEngine() {
                     visualizer.removeVariable(command.name);
                     break;
                 case 'slideVar': {
-                    const delayMs = visualizer.focusOnTargets([{ name: command.name, path: [] }]);
-                    visualizer.animateCounterSlide(command.name, command.fromValue, command.toValue, delayMs);
+                    focusDelay = visualizer.focusOnTargets([{ name: command.name, path: [] }]);
+                    visualizer.animateCounterSlide(command.name, command.fromValue, command.toValue, focusDelay);
                     break;
                 }
                 case 'copyValue': {
-                    const delayMs = visualizer.focusOnTargets([command.from, command.to]);
+                    focusDelay = visualizer.focusOnTargets([command.from, command.to]);
                     visualizer.animateCopy(command.from, command.to, command.value, {
-                        delayMs,
+                        delayMs: focusDelay,
                         writeDestination: command.writeDestination,
                         restoreDestinationValue: command.restoreDestinationValue,
                     });
                     break;
                 }
                 case 'swapArray': {
-                    const delayMs = visualizer.focusOnTargets([
+                    focusDelay = visualizer.focusOnTargets([
                         { name: command.name, path: [command.index1] },
                         { name: command.name, path: [command.index2] },
                     ]);
@@ -67,7 +68,7 @@ export function useVisualizerEngine() {
                         command.index1,
                         command.index2,
                         [],
-                        { useTempBox: command.useTempBox, delayMs },
+                        { useTempBox: command.useTempBox, delayMs: focusDelay },
                     );
                     break;
                 }
@@ -77,8 +78,8 @@ export function useVisualizerEngine() {
                             { name: command.indexLink.arrayName, path: [command.indexLink.index] },
                             ...(command.indexLink.indexVars ?? []).map(v => ({ name: v, path: [] })),
                         ];
-                        const delayMs = visualizer.focusOnTargets(targets);
-                        visualizer.showIndexLinks(command.indexLink, delayMs);
+                        focusDelay = visualizer.focusOnTargets(targets);
+                        visualizer.showIndexLinks(command.indexLink, focusDelay);
                     }
                     break;
                 }
@@ -89,9 +90,18 @@ export function useVisualizerEngine() {
             if (command.highlights) {
                 visualizer.setHighlights(command.highlights);
             }
+            if (meta?.fnCallout) {
+                visualizer.showFunctionCallout(meta.fnCallout.target, meta.fnCallout.spec, focusDelay);
+            }
+            if (meta?.description) {
+                visualizer.setOperationStatus(meta.description, focusDelay);
+            }
         },
-        applySnapshot(vars: VisualMemoryVar[]) {
+        applySnapshot(vars: VisualMemoryVar[], meta) {
             visualizer.applySnapshot(vars);
+            if (meta?.description) {
+                visualizer.setOperationStatus(meta.description, 0);
+            }
         },
     });
 

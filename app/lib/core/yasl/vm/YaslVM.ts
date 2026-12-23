@@ -19,6 +19,8 @@ export interface VMFunction {
     name: string;
     params: string[];
     entryIp: number;
+    startLine: number;
+    endLine: number;
 }
 
 export interface VMCallFrame {
@@ -84,6 +86,7 @@ export interface VMSnapshot {
 export interface YaslVMOptions {
     stdIO?: YStdIO;
     maxSteps?: number;
+    sourceCode?: string;
 }
 
 function isTruthy(val: YNativeValueWrapper): boolean {
@@ -127,12 +130,14 @@ export class YaslVM {
     private outputLines: string[] = [];
     private readonly stdIO: YStdIO;
     private readonly nativeFunctions: Record<string, YNativeFunction>;
+    private readonly sourceLines: string[];
 
     constructor(
         private readonly program: CompiledProgram,
         options: YaslVMOptions = {},
     ) {
         this.maxSteps = options.maxSteps ?? 50_000;
+        this.sourceLines = options.sourceCode ? options.sourceCode.split(/\r?\n/) : [];
         const userIo = options.stdIO;
         this.stdIO = {
             write: (text: string) => {
@@ -233,6 +238,36 @@ export class YaslVM {
                 }
                 : undefined,
         );
+        const topFrame = this.callStack[this.callStack.length - 1];
+        if (topFrame) {
+            const fn = this.functions.get(topFrame.name);
+            if (fn && this.sourceLines.length > 0 && fn.endLine >= fn.startLine) {
+                const rawLines = this.sourceLines.slice(fn.startLine, fn.endLine + 1);
+                const maxLines = 8;
+                const trimmed = rawLines.length > maxLines ? [...rawLines.slice(0, maxLines - 1), "..."] : rawLines;
+                this.traceList.setActiveFnContext(
+                    {
+                        name: fn.name,
+                        signature: `fn ${fn.name}(${fn.params.join(", ")})`,
+                        lines: trimmed,
+                        activeLineOffset: Math.max(0, Math.min(trimmed.length - 1, line - fn.startLine)),
+                    },
+                    true,
+                );
+            } else {
+                this.traceList.setActiveFnContext(
+                    {
+                        name: topFrame.name,
+                        signature: `fn ${topFrame.name}(...)`,
+                        lines: [],
+                        activeLineOffset: 0,
+                    },
+                    true,
+                );
+            }
+        } else {
+            this.traceList.setActiveFnContext(undefined, false);
+        }
         const undo: UndoEntry = {
             prevIp: this.ip,
             prevFlags: { ...this.flags },
@@ -772,6 +807,8 @@ export class YaslVM {
                     name: inst.name,
                     params: inst.params,
                     entryIp: inst.entryIp,
+                    startLine: inst.startLine ?? line,
+                    endLine: inst.endLine ?? line,
                 });
                 this.ip++;
                 break;

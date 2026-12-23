@@ -2,6 +2,7 @@ import type { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
 import type { YTokenBinaryOp, YTokenUnaryOp } from "../YToken";
 import {
     TracerType,
+    type FunctionCallContext,
     type TraceSpan,
     type ValueOrigin,
     type YTracer,
@@ -41,9 +42,16 @@ export class YTraceList {
     traces: YTracer[] = [];
     listener: ((trace: YTracer) => void) | null = null;
     private activeSpan: TraceSpan | undefined;
+    private activeFnContext: FunctionCallContext | undefined;
+    private activeInFunction = false;
 
     setActiveSpan(span: TraceSpan | undefined): void {
         this.activeSpan = span;
+    }
+
+    setActiveFnContext(ctx: FunctionCallContext | undefined, inFunction: boolean): void {
+        this.activeFnContext = ctx;
+        this.activeInFunction = inFunction;
     }
 
     get last() {
@@ -264,6 +272,15 @@ export class YTraceList {
     private emit(trace: YTracer) {
         if (this.activeSpan && !trace.span) {
             trace.span = { ...this.activeSpan };
+        }
+        if (this.activeInFunction) {
+            trace.in_function = true;
+        }
+        if (this.activeFnContext && !trace.fn_context) {
+            trace.fn_context = {
+                ...this.activeFnContext,
+                lines: [...this.activeFnContext.lines],
+            };
         }
         this.traces.push(trace);
         if (this.listener) {

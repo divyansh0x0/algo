@@ -46,10 +46,19 @@ export interface TraceSpan {
     endCol: number;
 }
 
+export interface FunctionCallContext {
+    name: string;
+    signature: string;
+    lines: string[];
+    activeLineOffset: number;
+}
+
 export interface YTracer {
     type: TracerType;
     line: number;
     span?: TraceSpan;
+    in_function?: boolean;
+    fn_context?: FunctionCallContext;
 }
 
 export interface YTracerDeclareVariable extends YTracer {

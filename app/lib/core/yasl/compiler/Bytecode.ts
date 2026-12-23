@@ -69,7 +69,7 @@ export type Instruction =
         argExprs?: Array<string | undefined>;
     }
     | { op: OpCode.GET_PROP; name: string }
-    | { op: OpCode.DEF_FN; name: string; params: string[]; entryIp: number }
+    | { op: OpCode.DEF_FN; name: string; params: string[]; entryIp: number; startLine?: number; endLine?: number }
     | { op: OpCode.RET }
     | { op: OpCode.PRINT; argCount: number }
     | { op: OpCode.HALT };

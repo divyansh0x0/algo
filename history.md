@@ -6,6 +6,13 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — File Frame Container, Animated Status Caption, and Floating Function Callouts
+- Added `FunctionCallContext`, `in_function`, and `fn_context` across `YTracers.ts`, `YTraceList.ts`, `Bytecode.ts` (`startLine`, `endLine` on `DEF_FN`), `Compiler.ts`, `YaslVM.ts` (optional `sourceCode`), and `runner.ts`.
+- Added `fillAlpha` on `ECRectangle` in `ECDrawable.ts` and new `ECFloatingCallout.ts` component (exported from `components/index.ts`). Updated `ESRender.ts` to render translucent rectangle fills and sharp floating function callout boxes with pointer triangles and active-line highlighting.
+- Updated `app/lib/core/engine/visualizer.ts` to wrap the circuit in a translucent sharp file frame (`main.yasl`, configurable via `setFileName`) with a bright unboxed file name label, render an animated plain-English operation status caption directly below the file frame (`setOperationStatus`), and display floating function callouts (`showFunctionCallout`).
+- Updated `visualizerAdapter.ts` to generate human-readable operation descriptions and attach `fnCallout` for both `swap` and user-defined functions. Updated `PlaybackController.ts` to play steps inside functions faster (`FUNCTION_STEP_INTERVAL_MS = 450`).
+- Updated `useVisualizerEngine.ts`, expanded `tests/engine/Visualizer.test.ts` and `tests/engine/PlaybackController.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
 ## 2026-12-23 — Hanan-Grid Channel Router, 2-Segment Array Blocks, and Bright Unboxed Labels
 - Rewrote `app/lib/core/engine/world/systems/orthogonalRouter.ts` with a proper non-uniform Hanan / Channel grid router derived directly from obstacle boundaries, open channel midpoints, outer perimeter escape rails, and exact port coordinates. Enforces shortest-first ordering, 1 unused face per box, full obstacle blocking, parallel `>= 10px` wire clearance, bend and crossing penalties, and outside U / downward-U / H label placement.
 - Updated `app/lib/core/engine/visualizer.ts` to render every indexed array element as a 2-segment block (72x72 value segment + flush 72x20 bottom index segment for horizontal arrays, 22x72 left index segment for vertical arrays) wrapped in a unified `slotMap` bounds entity so wires never overlap index numbers.

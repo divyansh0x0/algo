@@ -14,6 +14,7 @@ import {
 } from "../yasl/tracer/YTracers";
 import type {
     ArrayHighlightState,
+    FunctionCalloutSpec,
     IndexLinkSpec,
     ValueTarget,
     VisualMemoryVar,
@@ -75,9 +76,69 @@ export interface VisualSceneSnapshot {
     stepIndex: number;
     line: number;
     span?: TraceSpan;
+    description: string;
+    inFunction?: boolean;
+    fnCallout?: {
+        target: ValueTarget;
+        spec: FunctionCalloutSpec;
+    };
     command: VisualCommand;
     reverseCommand: VisualCommand;
     vars: VisualMemoryVar[];
+}
+
+const SWAP_FN_CALLOUT: FunctionCalloutSpec = {
+    title: "fn swap(arr, i, j)",
+    lines: [
+        "let tmp = arr[i]",
+        "arr[i] = arr[j]",
+        "arr[j] = tmp",
+    ],
+    activeLineOffset: 0,
+};
+
+function formatShortVal(value: VisualValueType): string {
+    if (value === null) return "null";
+    if (Array.isArray(value)) return `[${value.map(formatShortVal).join(", ")}]`;
+    return String(value);
+}
+
+function formatTargetLabel(target: ValueTarget): string {
+    if (!target.path || target.path.length === 0) return target.name;
+    return `${target.name}${target.path.map(i => `[${i}]`).join("")}`;
+}
+
+function describeCommand(command: VisualCommand, trace: YTracer): string {
+    switch (command.kind) {
+        case "setVar": {
+            if (trace.type === TracerType.ARRAY_WRITE) {
+                const idx = (trace as YTracerArrayWrite).index;
+                return idx !== undefined
+                    ? `Write ${command.name}[${idx}]`
+                    : `Update ${command.name}`;
+            }
+            const verb = trace.type === TracerType.DECLARE_VARIABLE ? "Declare" : "Set";
+            return `${verb} ${command.name} = ${formatShortVal(command.value)}`;
+        }
+        case "removeVar":
+            return `Remove ${command.name}`;
+        case "slideVar": {
+            const verb = command.toValue >= command.fromValue ? "Increment" : "Decrement";
+            return `${verb} ${command.name} (${command.fromValue} → ${command.toValue})`;
+        }
+        case "copyValue":
+            return `Copy ${formatTargetLabel(command.from)} → ${formatTargetLabel(command.to)} (${formatShortVal(command.value)})`;
+        case "swapArray":
+            return `Call swap(${command.name}, ${command.index1}, ${command.index2})`;
+        case "highlight": {
+            const link = command.indexLink;
+            if (!link) return "Highlight";
+            const expr = link.indexExpr ? `${link.indexExpr} = ${link.index}` : String(link.index);
+            return `Read ${link.arrayName}[${expr}]`;
+        }
+        case "none":
+            return "";
+    }
 }
 
 function cloneVisualValue(value: VisualValueType): VisualValueType {
@@ -477,10 +538,48 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
             }
         }
 
+        let fnCallout: VisualSceneSnapshot["fnCallout"];
+        if (command.kind === "swapArray") {
+            fnCallout = {
+                target: { name: command.name, path: [command.index1] },
+                spec: {
+                    ...SWAP_FN_CALLOUT,
+                    title: `fn swap(${command.name}, ${command.index1}, ${command.index2})`,
+                },
+            };
+        } else if (trace.fn_context && trace.fn_context.lines.length > 0) {
+            const firstHl = (command.highlights ?? [])[0];
+            const target: ValueTarget = firstHl
+                ? { name: firstHl.name, path: firstHl.paths?.[0] ?? [] }
+                : (command.kind === "setVar" || command.kind === "slideVar"
+                    ? { name: command.name, path: [] }
+                    : command.kind === "copyValue"
+                        ? command.to
+                        : { name: Array.from(current.keys())[0] ?? "", path: [] });
+            if (target.name) {
+                fnCallout = {
+                    target,
+                    spec: {
+                        title: trace.fn_context.signature,
+                        lines: [...trace.fn_context.lines],
+                        activeLineOffset: trace.fn_context.activeLineOffset,
+                    },
+                };
+            }
+        }
+
+        const baseDesc = describeCommand(command, trace);
+        const description = trace.fn_context && command.kind !== "swapArray"
+            ? `${trace.fn_context.name}(): ${baseDesc}`
+            : baseDesc;
+
         snapshots.push({
             stepIndex: snapshots.length,
             line: trace.line,
             span: trace.span ? { ...trace.span } : undefined,
+            description,
+            inFunction: trace.in_function ?? false,
+            fnCallout,
             command,
             reverseCommand,
             vars: cloneVarSnapshots(current),

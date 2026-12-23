@@ -1,11 +1,20 @@
-import type { VisualMemoryVar } from "../engine/visualizer";
+import type { FunctionCalloutSpec, ValueTarget, VisualMemoryVar } from "../engine/visualizer";
 import { buildVisualSnapshots, type VisualCommand, type VisualSceneSnapshot } from "../engine/visualizerAdapter";
 import type { TraceSpan, YTracer } from "../yasl/tracer/YTracers";
 
+export interface PlaybackStepMeta {
+    description: string;
+    inFunction?: boolean;
+    fnCallout?: {
+        target: ValueTarget;
+        spec: FunctionCalloutSpec;
+    };
+}
+
 export interface PlaybackSink {
     resetScene(): void;
-    applyCommand(command: VisualCommand): void;
-    applySnapshot(vars: VisualMemoryVar[]): void;
+    applyCommand(command: VisualCommand, meta?: PlaybackStepMeta): void;
+    applySnapshot(vars: VisualMemoryVar[], meta?: PlaybackStepMeta): void;
 }
 
 export interface PlaybackState {
@@ -21,6 +30,7 @@ export interface PlaybackState {
 export type PlaybackListener = (state: PlaybackState) => void;
 
 const BASE_INTERVAL_MS = 1000;
+const FUNCTION_STEP_INTERVAL_MS = 450;
 const SWAP_INTERVAL_MS = 2200;
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4;
@@ -180,7 +190,11 @@ export class PlaybackController {
         const snapshot = this.snapshots[stepIndex];
         if (!snapshot) return;
         this.currentStep = stepIndex;
-        this.sink.applyCommand(snapshot.command);
+        this.sink.applyCommand(snapshot.command, {
+            description: snapshot.description,
+            inFunction: snapshot.inFunction,
+            fnCallout: snapshot.fnCallout,
+        });
     }
 
     private applyReverseStep(fromStepIndex: number): void {
@@ -190,7 +204,12 @@ export class PlaybackController {
             this.applySnapshotAt(this.currentStep);
             return;
         }
-        this.sink.applyCommand(snapshot.reverseCommand);
+        const prev = this.currentStep >= 0 ? this.snapshots[this.currentStep] : undefined;
+        this.sink.applyCommand(snapshot.reverseCommand, {
+            description: prev ? prev.description : "",
+            inFunction: prev?.inFunction,
+            fnCallout: prev?.fnCallout,
+        });
     }
 
     private applySnapshotAt(stepIndex: number): void {
@@ -204,12 +223,21 @@ export class PlaybackController {
             this.sink.resetScene();
             return;
         }
-        this.sink.applySnapshot(snapshot.vars);
+        this.sink.applySnapshot(snapshot.vars, {
+            description: snapshot.description,
+            inFunction: snapshot.inFunction,
+            fnCallout: snapshot.fnCallout,
+        });
     }
 
     private getIntervalMs(): number {
         const snapshot = this.currentStep >= 0 ? this.snapshots[this.currentStep] : undefined;
-        const base = snapshot?.command.kind === "swapArray" ? SWAP_INTERVAL_MS : BASE_INTERVAL_MS;
+        let base = BASE_INTERVAL_MS;
+        if (snapshot?.command.kind === "swapArray") {
+            base = SWAP_INTERVAL_MS;
+        } else if (snapshot?.inFunction) {
+            base = FUNCTION_STEP_INTERVAL_MS;
+        }
         return Math.max(100, Math.round(base / this.speed));
     }
 

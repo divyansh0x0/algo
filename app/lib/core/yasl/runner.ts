@@ -124,7 +124,7 @@ export function compileAndRunYasl(
         return { traces: [], logs, diagnostics, hasErrors: true };
     }
 
-    const vm = new YaslVM(compiled, { stdIO: io, maxSteps: options?.maxSteps });
+    const vm = new YaslVM(compiled, { stdIO: io, maxSteps: options?.maxSteps, sourceCode: code });
     let hasRuntimeError = false;
     let vmSnapshot: VMSnapshot | undefined;
 

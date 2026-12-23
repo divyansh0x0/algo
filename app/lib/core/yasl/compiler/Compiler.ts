@@ -580,8 +580,17 @@ export class YaslCompiler {
         this.scopeDepth = savedScopeDepth;
         this.loopStack = savedLoops;
 
+        const [startLine] = this.lineMap.indexToLineCol(fn.startIndex);
+        const [endLine] = this.lineMap.indexToLineCol(fn.endIndex);
         this.patchJump(skipPatch, this.instructions.length);
-        this.emit({ op: OpCode.DEF_FN, name: fn.identifier_name, params: [...fn.params], entryIp }, fn);
+        this.emit({
+            op: OpCode.DEF_FN,
+            name: fn.identifier_name,
+            params: [...fn.params],
+            entryIp,
+            startLine,
+            endLine,
+        }, fn);
     }
 
     private compileExpression(expr: YExpression): void {

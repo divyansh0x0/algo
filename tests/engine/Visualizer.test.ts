@@ -4,6 +4,7 @@ import {
     ECBezierArrow,
     ECBorderColor,
     ECCounterSlide,
+    ECFloatingCallout,
     ECGhostFlight,
     ECMoveTo,
     ECOpacity,
@@ -56,17 +57,17 @@ describe('Visualizer recursive memory space', () => {
 
         visualizer.setVariable('n', 5, true, 0);
         const countWithScalar = world.getEntities().length;
-        // container + label + value cell + slot bounds
-        expect(countWithScalar).toBe(4);
+        // container + label + value cell + slot bounds (4) + file frame + file label (2)
+        expect(countWithScalar).toBe(6);
 
         visualizer.addArray('arr', [10, 20, 30]);
         const countWithArray = world.getEntities().length;
-        // n (4) + arr container + label + 3 * (value cell + index segment + slot bounds) (11)
-        expect(countWithArray).toBe(15);
+        // n (4) + arr container + label + 3 * (value cell + index segment + slot bounds) (11) + file frame + file label (2)
+        expect(countWithArray).toBe(17);
 
         // Replacing arr must not leak entities
         visualizer.addArray('arr', [1, 2]);
-        expect(world.getEntities().length).toBe(4 + 8);
+        expect(world.getEntities().length).toBe(4 + 8 + 2);
 
         // Both n and arr must have sharp corners (radius === 0) and non-overlapping bounds
         const nBounds = visualizer.getVariableBounds('n')!;
@@ -123,15 +124,15 @@ describe('Visualizer recursive memory space', () => {
         visualizer.setScene(world, createMockCtx());
 
         visualizer.addArray('arr', [1, 2, 3]);
-        // container + label + 3 * (value cell + index segment + slot bounds)
-        expect(world.getEntities().length).toBe(11);
+        // container + label + 3 * (value cell + index segment + slot bounds) + file frame + file label
+        expect(world.getEntities().length).toBe(13);
 
         visualizer.setShowArrayIndices(false);
-        // container + label + 3 * (value cell + slot bounds)
-        expect(world.getEntities().length).toBe(8);
+        // container + label + 3 * (value cell + slot bounds) + file frame + file label
+        expect(world.getEntities().length).toBe(10);
 
         visualizer.setShowArrayIndices(true);
-        expect(world.getEntities().length).toBe(11);
+        expect(world.getEntities().length).toBe(13);
     });
 
     it('slides counter horizontally up to 10 evenly spaced steps for increase and decrease', () => {
@@ -542,5 +543,43 @@ describe('Visualizer recursive memory space', () => {
             { durationMs: 200, writeDestination: false, restoreDestinationValue: null },
         );
         expect(world.getEntities().filter(e => world.getComponent(e, ECText)?.text === 'null').length).toBe(1);
+    });
+
+    it('renders translucent file frame, status caption below circuit, and floating function callout', () => {
+        const world = new World();
+        const visualizer = new Visualizer();
+        visualizer.setScene(world, createMockCtx());
+
+        visualizer.setFileName('bubble_sort.yasl');
+        visualizer.addArray('arr', [5, 2, 8]);
+
+        const fileBounds = visualizer.getFileBounds()!;
+        expect(fileBounds).not.toBeNull();
+        expect(world.getEntities().some(e => world.getComponent(e, ECText)?.text === 'bubble_sort.yasl')).toBe(true);
+
+        const frameRect = world.getEntities()
+            .map(e => world.getComponent(e, ECRectangle))
+            .find(r => r && r.fillAlpha < 1);
+        expect(frameRect).toBeDefined();
+        expect(frameRect!.fillAlpha).toBeGreaterThan(0);
+        expect(frameRect!.fillAlpha).toBeLessThan(1);
+
+        visualizer.setOperationStatus('Call swap(arr, 0, 1)');
+        const statusEntity = world.getEntities().find(e => world.getComponent(e, ECText)?.text === 'Call swap(arr, 0, 1)')!;
+        expect(statusEntity).toBeDefined();
+        const statusMove = world.getComponent(statusEntity, ECMoveTo)!;
+        expect(statusMove.finalPos.y).toBeGreaterThan(fileBounds.y + fileBounds.height * 0.5);
+
+        visualizer.showFunctionCallout(
+            { name: 'arr', path: [0] },
+            {
+                title: 'fn swap(arr, 0, 1)',
+                lines: ['let tmp = arr[i]', 'arr[i] = arr[j]', 'arr[j] = tmp'],
+                activeLineOffset: 0,
+            },
+        );
+        const calloutEntity = world.getEntities().find(e => world.entityHas(e, ECFloatingCallout))!;
+        expect(calloutEntity).toBeDefined();
+        expect(world.getComponent(calloutEntity, ECFloatingCallout)?.title).toBe('fn swap(arr, 0, 1)');
     });
 });

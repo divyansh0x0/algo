@@ -20,6 +20,7 @@ export class ECRectangle implements EntityComponent {
         public height: number,
         public drawStyle: ECDrawableStyle = ECDrawableStyle.Fill,
         public radius: number = 0,
+        public fillAlpha: number = 1,
     ) {
     }
 }

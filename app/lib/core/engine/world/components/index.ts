@@ -15,3 +15,4 @@ export * from "./ECCounterSlide";
 export * from "./ECGhostFlight";
 export * from "./ECBezierArrow";
 export * from "./ECOpacity";
+export * from "./ECFloatingCallout";
