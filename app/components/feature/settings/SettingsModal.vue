@@ -205,10 +205,10 @@ onBeforeUnmount(() => {
 
 .sidebar-label {
     margin: 0;
-    padding: 0 var(--spacing-sm);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--color-on-surface-variant);
+    padding: 0 var(--spacing-sm) 4px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-on-surface);
 }
 
 .sidebar-nav {
@@ -278,8 +278,8 @@ onBeforeUnmount(() => {
 
 .content-title {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: 20px;
+    font-weight: 700;
     color: var(--color-on-surface);
 }
 

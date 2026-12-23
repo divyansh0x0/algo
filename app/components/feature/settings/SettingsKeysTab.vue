@@ -66,13 +66,13 @@ function hasOverride(actionId: string): boolean {
         <section class="group">
             <div class="group-header">
                 <h3 class="group-title">Keybinding Preset</h3>
-                <FlatButton variant="ghost" @click="emit('reset-keys')">Reset Keys</FlatButton>
+                <FlatButton variant="secondary" @click="emit('reset-keys')">Reset Keys</FlatButton>
             </div>
             <div class="segmented-row">
                 <FlatButton
                     v-for="item in KEYBINDING_PRESET_OPTIONS"
                     :key="item.id"
-                    :variant="preset === item.id ? 'primary' : 'default'"
+                    :variant="preset === item.id ? 'primary' : 'secondary'"
                     @click="emit('update:preset', item.id)"
                 >
                     {{ item.label }}
@@ -143,10 +143,10 @@ function hasOverride(actionId: string): boolean {
 }
 
 .group-title {
-    margin: 0;
-    font-size: 12px;
+    margin: 0 0 2px;
+    font-size: 15px;
     font-weight: 600;
-    color: var(--color-on-surface-variant);
+    color: var(--color-on-surface);
 }
 
 .segmented-row {

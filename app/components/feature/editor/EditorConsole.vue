@@ -36,7 +36,7 @@ watch(() => props.logs.length, () => {
             <span class="console-title">Output</span>
             <FlatButton
                 v-if="logs.length > 0"
-                variant="ghost"
+                variant="secondary"
                 icon="trash"
                 aria-label="Clear output"
                 tooltip="Clear output"

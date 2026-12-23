@@ -97,7 +97,7 @@ function commitRename() {
                 <FlatButton
                     v-for="item in MODE_OPTIONS"
                     :key="item.id"
-                    :variant="mode === item.id ? 'primary' : 'default'"
+                    :variant="mode === item.id ? 'primary' : 'secondary'"
                     @click="emit('update:mode', item.id)"
                 >
                     {{ item.label }}
@@ -156,7 +156,7 @@ function commitRename() {
         <section class="group">
             <div class="group-header">
                 <h3 class="group-title">Syntax Colors</h3>
-                <FlatButton variant="ghost" @click="emit('reset-syntax')">Reset</FlatButton>
+                <FlatButton variant="secondary" @click="emit('reset-syntax')">Reset</FlatButton>
             </div>
             <div class="syntax-grid">
                 <label v-for="field in SYNTAX_FIELDS" :key="field.key" class="syntax-item">
@@ -192,8 +192,8 @@ function commitRename() {
                             <span>{{ preset.name }}</span>
                         </button>
                         <div v-if="!preset.builtIn" class="preset-actions">
-                            <FlatButton variant="ghost" @click="startRename(preset)">Rename</FlatButton>
-                            <FlatButton variant="ghost" aria-label="Delete preset" @click="emit('delete-preset', preset.id)">Delete</FlatButton>
+                            <FlatButton variant="secondary" @click="startRename(preset)">Rename</FlatButton>
+                            <FlatButton variant="secondary" aria-label="Delete preset" @click="emit('delete-preset', preset.id)">Delete</FlatButton>
                         </div>
                     </template>
                 </div>
@@ -208,7 +208,7 @@ function commitRename() {
                     maxlength="40"
                     aria-label="New preset name"
                 >
-                <FlatButton variant="default" type="submit" :disabled="!newPresetName.trim()">Save Preset</FlatButton>
+                <FlatButton variant="secondary" type="submit" :disabled="!newPresetName.trim()">Save Preset</FlatButton>
             </form>
         </section>
     </div>
@@ -234,10 +234,10 @@ function commitRename() {
 }
 
 .group-title {
-    margin: 0;
-    font-size: 12px;
+    margin: 0 0 2px;
+    font-size: 15px;
     font-weight: 600;
-    color: var(--color-on-surface-variant);
+    color: var(--color-on-surface);
 }
 
 .segmented-row {

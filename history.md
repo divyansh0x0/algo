@@ -6,6 +6,11 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Settings Typography Hierarchy and Button Contrast
+- Fixed settings heading scale without changing line or letter spacing: `h2.content-title` raised to `20px` bold, `.sidebar-label` raised to `15px` bold, and `h3.group-title` across all five settings tabs raised from muted `12px` to `15px` semibold primary text.
+- Raised `.flat-button-secondary` background in `app/components/ui/FlatButton.vue` to `var(--color-surface-container-highest)` so buttons remain clearly distinct inside both main surfaces and the settings modal.
+- Switched all invalid `variant="default"` and text-labeled `variant="ghost"` buttons in `SettingsThemeTab.vue`, `SettingsKeysTab.vue`, `SettingsDataTab.vue`, and `EditorConsole.vue` to `variant="secondary"`.
+
 ## 2026-12-23 — Settings Modal Spring Animations
 - Added reusable `--spring-duration` (`190ms`), `--spring-exit-duration` (`110ms`), `--spring-ease`, and `--spring-exit-ease` tokens in `app/assets/css/theme.css`, zeroed under both `prefers-reduced-motion: reduce` and `:root[data-reduced-motion="true"]`.
 - Updated `app/components/feature/settings/SettingsModal.vue` with a backdrop fade plus springy fade and scale on `.modal-panel`, fixed close button anchor, and direction-aware right-side scrolling slide (`settings-tab-next` and `settings-tab-prev`) moving both the section title and body together (vertical on desktop, horizontal on narrow screens).

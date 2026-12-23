@@ -79,16 +79,16 @@ defineProps({
 }
 
 .flat-button-secondary {
-    background-color: var(--color-surface);
+    background-color: var(--color-surface-container-highest);
     color: var(--color-on-surface);
 }
 
 .flat-button-secondary:hover:not(:disabled) {
-    background-color: var(--color-surface-hover);
+    background-color: var(--color-surface-active);
 }
 
 .flat-button-secondary:active:not(:disabled) {
-    background-color: var(--color-surface-active);
+    background-color: var(--color-border);
 }
 
 .flat-button-ghost {

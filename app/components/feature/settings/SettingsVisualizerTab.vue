@@ -79,10 +79,10 @@ const emit = defineEmits<{
 }
 
 .group-title {
-    margin: 0;
-    font-size: 12px;
+    margin: 0 0 2px;
+    font-size: 15px;
     font-weight: 600;
-    color: var(--color-on-surface-variant);
+    color: var(--color-on-surface);
 }
 
 .field-row,

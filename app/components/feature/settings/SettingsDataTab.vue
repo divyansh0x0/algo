@@ -119,7 +119,7 @@ function handleResetAll() {
             <h3 class="group-title">Reset</h3>
             <p class="hint">Restore default theme, editor, visualizer, and shortcut values.</p>
             <div class="button-row">
-                <FlatButton variant="ghost" @click="handleResetAll">Reset to Defaults</FlatButton>
+                <FlatButton variant="secondary" @click="handleResetAll">Reset to Defaults</FlatButton>
             </div>
         </section>
     </div>
@@ -139,10 +139,10 @@ function handleResetAll() {
 }
 
 .group-title {
-    margin: 0;
-    font-size: 12px;
+    margin: 0 0 2px;
+    font-size: 15px;
     font-weight: 600;
-    color: var(--color-on-surface-variant);
+    color: var(--color-on-surface);
 }
 
 .hint {
