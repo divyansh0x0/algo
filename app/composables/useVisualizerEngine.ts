@@ -1,5 +1,5 @@
 import { computed, onUnmounted, ref } from 'vue';
-import { Visualizer, type VisualArraySnapshot, type VisualCommand, type World } from '../lib/core/engine';
+import { Visualizer, type VisualCommand, type VisualMemoryVar, type World } from '../lib/core/engine';
 import { PlaybackController, type PlaybackState } from '../lib/core/playback/PlaybackController';
 import type { YTracer } from '../lib/core/yasl/tracer/YTracers';
 
@@ -14,6 +14,7 @@ export function useVisualizerEngine() {
         isPlaying: false,
         speed: 1,
         activeLine: null,
+        activeSpan: null,
         hasVisuals: false,
     });
 
@@ -22,21 +23,57 @@ export function useVisualizerEngine() {
             visualizer.resetScene();
         },
         applyCommand(command: VisualCommand) {
-            if (command.kind === 'addArray') {
-                visualizer.addArray(command.name, command.values, command.activeIndices);
-            } else if (command.kind === 'removeArray') {
-                visualizer.removeArray(command.name);
-            } else if (command.kind === 'swapArray') {
-                visualizer.swapArrayElements(command.name, command.index1, command.index2, []);
+            visualizer.clearTransientDecorations();
+
+            switch (command.kind) {
+                case 'setVar':
+                    visualizer.setVariable(
+                        command.name,
+                        command.value,
+                        command.isScalar,
+                        command.scopeDepth,
+                        command.activePaths,
+                    );
+                    if (command.indexLink) {
+                        visualizer.showIndexLinks(command.indexLink);
+                    }
+                    break;
+                case 'removeVar':
+                    visualizer.removeVariable(command.name);
+                    break;
+                case 'slideVar':
+                    visualizer.animateCounterSlide(command.name, command.fromValue, command.toValue);
+                    break;
+                case 'copyValue':
+                    visualizer.animateCopy(command.from, command.to, command.value, {
+                        writeDestination: command.writeDestination,
+                        restoreDestinationValue: command.restoreDestinationValue,
+                    });
+                    break;
+                case 'swapArray':
+                    visualizer.swapArrayElements(
+                        command.name,
+                        command.index1,
+                        command.index2,
+                        [],
+                        { useTempBox: command.useTempBox },
+                    );
+                    break;
+                case 'highlight':
+                    if (command.indexLink) {
+                        visualizer.showIndexLinks(command.indexLink);
+                    }
+                    break;
+                case 'none':
+                    break;
             }
+
             if (command.highlights) {
                 visualizer.setHighlights(command.highlights);
-            } else if (command.kind === 'swapArray') {
-                visualizer.setHighlights([{ name: command.name, activeIndices: [command.index1, command.index2] }]);
             }
         },
-        applySnapshot(arrays: VisualArraySnapshot[]) {
-            visualizer.applySnapshot(arrays);
+        applySnapshot(vars: VisualMemoryVar[]) {
+            visualizer.applySnapshot(vars);
         },
     });
 
@@ -48,6 +85,7 @@ export function useVisualizerEngine() {
     const hasVisuals = computed(() => state.value.hasVisuals);
     const isPlaying = computed(() => state.value.isPlaying);
     const activeLine = computed(() => state.value.activeLine);
+    const activeSpan = computed(() => state.value.activeSpan);
     const currentStep = computed(() => state.value.currentStep);
     const totalSteps = computed(() => state.value.totalSteps);
     const speed = computed(() => state.value.speed);
@@ -126,6 +164,7 @@ export function useVisualizerEngine() {
         hasVisuals,
         isPlaying,
         activeLine,
+        activeSpan,
         currentStep,
         totalSteps,
         speed,

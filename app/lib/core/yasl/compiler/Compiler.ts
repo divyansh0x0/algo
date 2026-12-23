@@ -38,6 +38,76 @@ interface LoopContext {
     allowContinue: boolean;
 }
 
+function collectIdentifierNames(expr: YExpression, out: Set<string> = new Set()): string[] {
+    switch (expr.type) {
+        case YNodeType.EXP_IDENTIFIER:
+            out.add((expr as ExpIdentifierNode).name);
+            break;
+        case YNodeType.EXP_BINARY: {
+            const bin = expr as ExpBinaryNode;
+            collectIdentifierNames(bin.expLeft, out);
+            collectIdentifierNames(bin.expRight, out);
+            break;
+        }
+        case YNodeType.EXP_UNARY:
+            collectIdentifierNames((expr as ExpUnaryNode).expression, out);
+            break;
+        case YNodeType.OP_TERNARY: {
+            const tern = expr as ExpTernaryNode;
+            collectIdentifierNames(tern.condition, out);
+            collectIdentifierNames(tern.true_statement, out);
+            collectIdentifierNames(tern.false_statement, out);
+            break;
+        }
+        default:
+            break;
+    }
+    return Array.from(out);
+}
+
+function formatShortExpr(expr: YExpression): string | undefined {
+    switch (expr.type) {
+        case YNodeType.EXP_LITERAL: {
+            const v = (expr as ExpLiteralNode).value.value;
+            return v === null ? "null" : String(v);
+        }
+        case YNodeType.EXP_IDENTIFIER:
+            return (expr as ExpIdentifierNode).name;
+        case YNodeType.EXP_BINARY: {
+            const bin = expr as ExpBinaryNode;
+            const left = formatShortExpr(bin.expLeft);
+            const right = formatShortExpr(bin.expRight);
+            if (!left || !right) return undefined;
+            const text = `${left} ${bin.op} ${right}`;
+            return text.length <= 14 ? text : undefined;
+        }
+        case YNodeType.EXP_UNARY: {
+            const un = expr as ExpUnaryNode;
+            const inner = formatShortExpr(un.expression);
+            if (!inner) return undefined;
+            return `${un.op}${inner}`;
+        }
+        default:
+            return undefined;
+    }
+}
+
+function buildIndexMeta(indexExpr: YExpression): { indexVar?: string; indexVars?: string[]; indexExpr?: string } {
+    if (indexExpr.type === YNodeType.EXP_IDENTIFIER) {
+        const name = (indexExpr as ExpIdentifierNode).name;
+        return { indexVar: name, indexVars: [name] };
+    }
+    if (indexExpr.type === YNodeType.EXP_LITERAL) {
+        return {};
+    }
+    const vars = collectIdentifierNames(indexExpr);
+    const label = formatShortExpr(indexExpr);
+    return {
+        indexVars: vars.length > 0 ? vars : undefined,
+        indexExpr: label,
+    };
+}
+
 export class YaslCompiler {
     private instructions: Instruction[] = [];
     private sourceMap: SourceMapEntry[] = [];
@@ -62,6 +132,8 @@ export class YaslCompiler {
         const lastLoc = this.sourceMap[this.sourceMap.length - 1] ?? {
             line: 0,
             column: 0,
+            endLine: 0,
+            endColumn: 0,
             startIndex: 0,
             endIndex: 0,
         };
@@ -80,9 +152,12 @@ export class YaslCompiler {
 
     private locOf(node: YNode): SourceMapEntry {
         const [line, column] = this.lineMap.indexToLineCol(node.startIndex);
+        const [endLine, endColumn] = this.lineMap.indexToLineCol(node.endIndex);
         return {
             line,
             column,
+            endLine,
+            endColumn,
             startIndex: node.startIndex,
             endIndex: node.endIndex,
         };
@@ -215,20 +290,29 @@ export class YaslCompiler {
         const compoundOp = getCompoundAssignmentOp(stmt.operator);
         if (stmt.lvalue.type === YNodeType.EXP_IDENTIFIER) {
             const id = stmt.lvalue as ExpIdentifierNode;
+            let deltaHint: number | undefined;
             if (compoundOp !== null) {
                 this.emit({ op: OpCode.LOAD_VAR, name: id.name }, id);
                 this.compileExpression(stmt.rvalue);
                 this.emit({ op: OpCode.BINARY, operator: compoundOp as YTokenBinaryOp }, stmt);
+                if (stmt.rvalue.type === YNodeType.EXP_LITERAL) {
+                    const raw = (stmt.rvalue as ExpLiteralNode).value.value;
+                    if (typeof raw === "number" && Number.isFinite(raw)) {
+                        if (compoundOp === YTokenType.PLUS) deltaHint = raw;
+                        if (compoundOp === YTokenType.MINUS) deltaHint = -raw;
+                    }
+                }
             } else {
                 this.compileExpression(stmt.rvalue);
             }
-            this.emit({ op: OpCode.STORE_VAR, name: id.name, declare: false }, stmt);
+            this.emit({ op: OpCode.STORE_VAR, name: id.name, declare: false, deltaHint }, stmt);
             return;
         }
 
         if (stmt.lvalue.type === YNodeType.OP_INDEXING) {
             const idxNode = stmt.lvalue as OpIndexingNode;
             const arrayName = YTypeChecker.isIdentifier(idxNode.operand) ? idxNode.operand.name : undefined;
+            const idxMeta = buildIndexMeta(idxNode.index);
             if (compoundOp !== null) {
                 const arrTemp = this.nextTemp("arr");
                 const idxTemp = this.nextTemp("idx");
@@ -241,16 +325,16 @@ export class YaslCompiler {
                 this.emit({ op: OpCode.LOAD_VAR, name: idxTemp }, idxNode);
                 this.emit({ op: OpCode.LOAD_VAR, name: arrTemp }, idxNode);
                 this.emit({ op: OpCode.LOAD_VAR, name: idxTemp }, idxNode);
-                this.emit({ op: OpCode.ARRAY_GET, arrayName }, idxNode);
+                this.emit({ op: OpCode.ARRAY_GET, arrayName, ...idxMeta }, idxNode);
                 this.compileExpression(stmt.rvalue);
                 this.emit({ op: OpCode.BINARY, operator: compoundOp as YTokenBinaryOp }, stmt);
-                this.emit({ op: OpCode.ARRAY_SET, arrayName }, stmt);
+                this.emit({ op: OpCode.ARRAY_SET, arrayName, ...idxMeta }, stmt);
                 this.emit({ op: OpCode.POP }, stmt);
             } else {
                 this.compileExpression(idxNode.operand);
                 this.compileExpression(idxNode.index);
                 this.compileExpression(stmt.rvalue);
-                this.emit({ op: OpCode.ARRAY_SET, arrayName }, stmt);
+                this.emit({ op: OpCode.ARRAY_SET, arrayName, ...idxMeta }, stmt);
                 this.emit({ op: OpCode.POP }, stmt);
             }
             return;
@@ -539,10 +623,11 @@ export class YaslCompiler {
                 } else if (assign.lvalue.type === YNodeType.OP_INDEXING) {
                     const idx = assign.lvalue as OpIndexingNode;
                     const arrayName = YTypeChecker.isIdentifier(idx.operand) ? idx.operand.name : undefined;
+                    const idxMeta = buildIndexMeta(idx.index);
                     this.compileExpression(idx.operand);
                     this.compileExpression(idx.index);
                     this.compileExpression(assign.rvalue);
-                    this.emit({ op: OpCode.ARRAY_SET, arrayName }, assign);
+                    this.emit({ op: OpCode.ARRAY_SET, arrayName, ...idxMeta }, assign);
                 } else {
                     throw new Error("Invalid assignment target");
                 }
@@ -562,9 +647,10 @@ export class YaslCompiler {
             case YNodeType.OP_INDEXING: {
                 const idx = expr as OpIndexingNode;
                 const arrayName = YTypeChecker.isIdentifier(idx.operand) ? idx.operand.name : undefined;
+                const idxMeta = buildIndexMeta(idx.index);
                 this.compileExpression(idx.operand);
                 this.compileExpression(idx.index);
-                this.emit({ op: OpCode.ARRAY_GET, arrayName }, idx);
+                this.emit({ op: OpCode.ARRAY_GET, arrayName, ...idxMeta }, idx);
                 break;
             }
             case YNodeType.OP_POSTFIX: {
@@ -576,10 +662,11 @@ export class YaslCompiler {
                     this.emit({ op: OpCode.DUP }, post);
                     this.emit({ op: OpCode.LOAD_CONST, value: delta }, post);
                     this.emit({ op: OpCode.BINARY, operator: YTokenType.PLUS }, post);
-                    this.emit({ op: OpCode.STORE_VAR, name: id.name, declare: false }, post);
+                    this.emit({ op: OpCode.STORE_VAR, name: id.name, declare: false, incDelta: delta }, post);
                 } else if (post.identifier.type === YNodeType.OP_INDEXING) {
                     const idx = post.identifier as OpIndexingNode;
                     const arrayName = YTypeChecker.isIdentifier(idx.operand) ? idx.operand.name : undefined;
+                    const idxMeta = buildIndexMeta(idx.index);
                     const arrTemp = this.nextTemp("post_arr");
                     const idxTemp = this.nextTemp("post_idx");
                     const oldTemp = this.nextTemp("post_old");
@@ -591,7 +678,7 @@ export class YaslCompiler {
 
                     this.emit({ op: OpCode.LOAD_VAR, name: arrTemp }, post);
                     this.emit({ op: OpCode.LOAD_VAR, name: idxTemp }, post);
-                    this.emit({ op: OpCode.ARRAY_GET, arrayName }, post);
+                    this.emit({ op: OpCode.ARRAY_GET, arrayName, ...idxMeta }, post);
                     this.emit({ op: OpCode.DUP }, post);
                     this.emit({ op: OpCode.STORE_VAR, name: oldTemp, declare: true, hidden: true }, post);
 
@@ -600,7 +687,7 @@ export class YaslCompiler {
                     this.emit({ op: OpCode.LOAD_VAR, name: oldTemp }, post);
                     this.emit({ op: OpCode.LOAD_CONST, value: delta }, post);
                     this.emit({ op: OpCode.BINARY, operator: YTokenType.PLUS }, post);
-                    this.emit({ op: OpCode.ARRAY_SET, arrayName }, post);
+                    this.emit({ op: OpCode.ARRAY_SET, arrayName, ...idxMeta }, post);
                     this.emit({ op: OpCode.POP }, post);
                 } else {
                     throw new Error("Invalid postfix target");
@@ -681,8 +768,15 @@ export class YaslCompiler {
                 throw new Error("Invalid method call target");
             }
             const targetVar = YTypeChecker.isIdentifier(obj) ? obj.name : undefined;
+            const argVars: Array<string | undefined> = [];
+            const argVarLists: string[][] = [];
+            const argExprs: Array<string | undefined> = [];
             this.compileExpression(obj);
             for (const arg of call.args) {
+                const meta = buildIndexMeta(arg);
+                argVars.push(meta.indexVar);
+                argVarLists.push(meta.indexVars ?? []);
+                argExprs.push(meta.indexExpr);
                 this.compileExpression(arg);
             }
             this.emit({
@@ -690,6 +784,9 @@ export class YaslCompiler {
                 method: prop.name,
                 argCount: call.args.length,
                 targetVar,
+                argVars,
+                argVarLists,
+                argExprs,
             }, call);
             return;
         }

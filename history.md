@@ -6,6 +6,26 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Ordered Swap Sequences, Inverse Copy Fix, Opacity Transitions, and Operation Span Highlighting
+- Added `delayMs` support to `ECMoveTo.ts` and `ESMoveTo.ts`, added `ECOpacity.ts` and `ESOpacityTransition.ts`, and applied opacity multiplication (including self alpha on Bezier arrows) in `ESRender.ts`.
+- Updated `app/lib/core/engine/visualizer.ts` to stagger the three swap copy ghosts sequentially (`0ms`, `280ms`, `560ms`) and write each cell value when its ghost lands, shift existing variables smoothly via `ECMoveTo` when new variables appear, fade new boxes in smoothly, fade removed and transient boxes out cleanly, and support `writeDestination: false` plus `restoreDestinationValue` for exact reverse copies.
+- Fixed reverse `copyValue` and reverse `swapArray` in `app/lib/core/engine/visualizerAdapter.ts` so reversing a copy restores the destination's previous value without mutating the source, and reversing a swap runs in opposite order.
+- Added `endLine` and `endColumn` to `SourceMapEntry` in `Bytecode.ts` and `Compiler.ts`, stamped `TraceSpan` onto `YTracer` via `YTraceList.ts` and `YaslVM.ts`, forwarded `activeSpan` through `visualizerAdapter.ts`, `PlaybackController.ts`, and `useVisualizerEngine.ts`, and rendered exact `.yl-document-trace-span-marker` highlights in `EditorView.ts`, `EditorPanel.vue`, `app/pages/index.vue`, and `app/assets/css/code.css`.
+- Expanded `tests/engine/Visualizer.test.ts` and `tests/engine/PlaybackController.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
+## 2026-12-23 — Persistent Memory Variables and Sharp Box Corners
+- Updated `app/lib/core/engine/visualizerAdapter.ts` so `EXIT_SCOPE` keeps declared named variables visible in the memory space instead of removing them when a block ends.
+- Updated `app/lib/core/engine/visualizer.ts` to set `CONTAINER_RADIUS = 0`, `CELL_RADIUS = 0`, and nested frame radius to `0` for sharp corners across every container, cell, clip rect, and flying copy ghost.
+- Used distinct internal keys (`__swap_tmp`, `__expr_<expr>`) with clean display labels (`tmp`, `j + 1`) so temporary swap and expression boxes never overwrite or delete user variables with the same name.
+- Updated `tests/engine/Visualizer.test.ts` and `tests/engine/PlaybackController.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
+## 2026-12-23 — Smart Memory Space, Recursive Boxes, Sliding Counters, Ghost Copies, and Bezier Arrows
+- Rich YASL tracers and VM provenance: added `ValueOrigin`, `INCREMENT_VARIABLE`, `DECREMENT_VARIABLE`, `COPY_VALUE`, and `EXIT_SCOPE` in `app/lib/core/yasl/tracer/YTracers.ts` and `YTraceList.ts`; added index expression metadata (`indexVar`, `indexVars`, `indexExpr`, `argVars`, `argVarLists`, `argExprs`) and `incDelta` / `deltaHint` in `app/lib/core/yasl/compiler/Bytecode.ts`, `Compiler.ts`, `natives/YNativeMethod.ts`, and `natives/methods/YArrayNativeMethods.ts`; tracked parallel `originStack` inside `app/lib/core/yasl/vm/YaslVM.ts` with full O(1) `stepBack()` restoration.
+- ECS components and renderer: added `ECZOrder.ts`, `ECClipRect.ts`, `ECCounterSlide.ts` (horizontal right-to-left on increase, left-to-right on decrease, max 10 evenly spaced steps), `ECGhostFlight.ts`, `ECBezierArrow.ts`, `ESCounterSlide.ts`, and `ESGhostFlight.ts`. Added `radius` on `ECRectangle`, `textAlign` on `ECText`, and updated `ESRender.ts` with z-order sorting, rounded rectangle drawing, clip rects, horizontal counter slide rendering, and perpendicular cubic Bezier arrows between closest box sides.
+- Recursive Memory Space visualizer: rewrote `app/lib/core/engine/visualizer.ts` around one recursive `buildRecursiveNode` builder where scalars are 1-element rounded boxes, arrays alternate horizontal (depth 0) and vertical (depth 1) per dimension, shelf packing keeps variables non-overlapping, swaps spawn a `tmp` box with flying copy ghosts, and computed index expressions (`j + 1`) spawn a temporary box chained with perpendicular Bezier arrows.
+- Adapter and playback: updated `app/lib/core/engine/visualizerAdapter.ts`, `app/lib/core/playback/PlaybackController.ts`, and `app/composables/useVisualizerEngine.ts` with exact forward and reverse commands for `setVar`, `removeVar`, `slideVar`, `copyValue`, `swapArray`, and `highlight`.
+- Tests: updated `tests/engine/Visualizer.test.ts`, `tests/engine/PlaybackController.test.ts`, `tests/integration/pipeline.test.ts`, and expanded `tests/yasl/YaslVM.test.ts`. Verified `npm test` (30 files, 153 tests passing), `npm run typecheck` (zero errors), and `npm run lint` (zero errors, zero warnings).
+
 ## 2026-12-23 — Top Panel Code Presets Dropdown
 - Added `hello-world` and `array-swap` presets in `app/lib/core/yasl/examples.ts` alongside the existing 8 algorithm examples.
 - Added an optional `placeholder` prop to `app/components/ui/FlatSelect.vue` so custom edited code displays `"Presets"`.

@@ -4,7 +4,7 @@ import { createYNativeFunctions, type YNativeFunction } from "../natives/YNative
 import { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
 import { YArrayNativeMethods } from "../natives/methods/YArrayNativeMethods";
 import { YTraceList } from "../tracer/YTraceList";
-import type { YTracer } from "../tracer/YTracers";
+import type { ValueOrigin, YTracer } from "../tracer/YTracers";
 import type { YStdIO } from "../visitors/YStdIO";
 import { YTokenType } from "../YToken";
 
@@ -54,6 +54,7 @@ interface UndoEntry {
     prevScopeId: number;
     stackPushed: number;
     stackPopped: YNativeValueWrapper[];
+    originsPopped: Array<ValueOrigin | null>;
     varChanges: VarUndoRecord[];
     arrayChanges: ArrayUndoRecord[];
     createdScopeId: number | null;
@@ -112,6 +113,7 @@ function formatValueForWatch(val: YNativeValueWrapper): string {
 export class YaslVM {
     private ip = 0;
     private stack: YNativeValueWrapper[] = [];
+    private originStack: Array<ValueOrigin | null> = [];
     private callStack: VMCallFrame[] = [];
     private scopes = new Map<number, VMScope>();
     private nextScopeId = 1;
@@ -220,13 +222,24 @@ export class YaslVM {
             return false;
         }
 
-        const line = this.program.sourceMap[this.ip]?.line ?? 0;
+        const loc = this.program.sourceMap[this.ip];
+        const line = loc?.line ?? 0;
+        this.traceList.setActiveSpan(
+            loc
+                ? {
+                    line: loc.line,
+                    startCol: loc.column,
+                    endCol: loc.endLine === loc.line ? Math.max(loc.column + 1, loc.endColumn) : loc.column + 1,
+                }
+                : undefined,
+        );
         const undo: UndoEntry = {
             prevIp: this.ip,
             prevFlags: { ...this.flags },
             prevScopeId: this.currentScopeId,
             stackPushed: 0,
             stackPopped: [],
+            originsPopped: [],
             varChanges: [],
             arrayChanges: [],
             createdScopeId: null,
@@ -261,9 +274,11 @@ export class YaslVM {
         // Undo stack pushes then restore popped values
         for (let i = 0; i < undo.stackPushed; i++) {
             this.stack.pop();
+            this.originStack.pop();
         }
         for (let i = undo.stackPopped.length - 1; i >= 0; i--) {
             this.stack.push(undo.stackPopped[i]!);
+            this.originStack.push(undo.originsPopped[i] ?? null);
         }
 
         // Restore removed scopes before restoring vars inside them
@@ -330,18 +345,35 @@ export class YaslVM {
         return true;
     }
 
-    private push(val: YNativeValueWrapper, undo: UndoEntry): void {
+    private push(val: YNativeValueWrapper, undo: UndoEntry, origin: ValueOrigin | null = null): void {
         this.stack.push(val);
+        this.originStack.push(origin);
         undo.stackPushed++;
     }
 
     private pop(undo: UndoEntry): YNativeValueWrapper {
+        return this.popWithOrigin(undo).value;
+    }
+
+    private popWithOrigin(undo: UndoEntry): { value: YNativeValueWrapper; origin: ValueOrigin | null } {
         const val = this.stack.pop();
+        const origin = this.originStack.pop() ?? null;
         if (val === undefined) {
             throw new Error("VM stack underflow");
         }
         undo.stackPopped.push(val);
-        return val;
+        undo.originsPopped.push(origin);
+        return { value: val, origin };
+    }
+
+    private getScopeDepth(scopeId: number): number {
+        let depth = 0;
+        let sid: number | null = scopeId;
+        while (sid !== null && sid !== 0) {
+            depth++;
+            sid = this.scopes.get(sid)?.parentId ?? null;
+        }
+        return depth;
     }
 
     private findScopeWithVar(name: string): VMScope | null {
@@ -385,13 +417,15 @@ export class YaslVM {
                     throw new Error(`Undefined variable '${inst.name}'`);
                 }
                 const val = scope.vars.get(inst.name)!;
-                this.push(val, undo);
+                const origin: ValueOrigin | null = inst.name.startsWith("__") ? null : { name: inst.name };
+                this.push(val, undo, origin);
                 this.ip++;
                 break;
             }
 
             case OpCode.STORE_VAR: {
-                const val = this.pop(undo);
+                const { value: val, origin: rawOrigin } = this.popWithOrigin(undo);
+                const source = rawOrigin && rawOrigin.name !== inst.name ? rawOrigin : undefined;
                 if (inst.declare) {
                     const scope = this.scopes.get(this.currentScopeId)!;
                     const existed = scope.vars.has(inst.name);
@@ -407,7 +441,20 @@ export class YaslVM {
                         scope.consts.add(inst.name);
                     }
                     if (!inst.hidden) {
-                        this.traceList.emitDeclareVariable(inst.name, line, val);
+                        const scopeDepth = this.getScopeDepth(scope.id);
+                        if (source && !val.isArray()) {
+                            // Spawn the box empty first, then fly the copied value into it.
+                            this.traceList.emitDeclareVariable(inst.name, line, YNativeValueWrapper.NULL, {
+                                scope_depth: scopeDepth,
+                                source,
+                            });
+                            this.traceList.emitCopyValue(source, { name: inst.name }, val, line, YNativeValueWrapper.NULL);
+                        } else {
+                            this.traceList.emitDeclareVariable(inst.name, line, val, {
+                                scope_depth: scopeDepth,
+                                source,
+                            });
+                        }
                     }
                 } else {
                     const scope = this.findScopeWithVar(inst.name);
@@ -417,16 +464,41 @@ export class YaslVM {
                     if (scope.consts.has(inst.name)) {
                         throw new Error(`Cannot reassign const binding '${inst.name}'`);
                     }
+                    const prevValue = scope.vars.get(inst.name);
                     undo.varChanges.push({
                         scopeId: scope.id,
                         name: inst.name,
                         existed: true,
-                        prevValue: scope.vars.get(inst.name),
+                        prevValue,
                         prevConst: false,
                     });
                     scope.vars.set(inst.name, val);
                     if (!inst.hidden) {
-                        this.traceList.emitAssignVariable(inst.name, val, line);
+                        const scopeDepth = this.getScopeDepth(scope.id);
+                        const explicitDelta = inst.incDelta ?? inst.deltaHint;
+                        if (
+                            explicitDelta !== undefined
+                            && prevValue?.isNumber()
+                            && val.isNumber()
+                            && explicitDelta !== 0
+                        ) {
+                            const delta = val.value - prevValue.value;
+                            if (delta > 0) {
+                                this.traceList.emitIncrementVariable(inst.name, delta, prevValue.value, val.value, line);
+                            } else if (delta < 0) {
+                                this.traceList.emitDecrementVariable(inst.name, Math.abs(delta), prevValue.value, val.value, line);
+                            } else {
+                                this.traceList.emitAssignVariable(inst.name, val, line, { previous_value: prevValue, scope_depth: scopeDepth });
+                            }
+                        } else if (source && !val.isArray()) {
+                            this.traceList.emitCopyValue(source, { name: inst.name }, val, line, prevValue);
+                        } else {
+                            this.traceList.emitAssignVariable(inst.name, val, line, {
+                                previous_value: prevValue,
+                                source,
+                                scope_depth: scopeDepth,
+                            });
+                        }
                     }
                 }
                 this.ip++;
@@ -440,10 +512,11 @@ export class YaslVM {
 
             case OpCode.DUP: {
                 const top = this.stack[this.stack.length - 1];
+                const topOrigin = this.originStack[this.originStack.length - 1] ?? null;
                 if (top === undefined) {
                     throw new Error("VM stack underflow on DUP");
                 }
-                this.push(top, undo);
+                this.push(top, undo, topOrigin);
                 this.ip++;
                 break;
             }
@@ -467,11 +540,13 @@ export class YaslVM {
                     this.ip++;
                     break;
                 }
+                const exitingDepth = this.getScopeDepth(this.currentScopeId);
                 const scope = this.scopes.get(this.currentScopeId);
                 if (scope) {
                     undo.removedScopes.push(scope);
                     this.scopes.delete(scope.id);
                     this.currentScopeId = scope.parentId ?? 0;
+                    this.traceList.emitExitScope(exitingDepth, line);
                 }
                 this.ip++;
                 break;
@@ -554,16 +629,24 @@ export class YaslVM {
                     throw new Error("Array index must be an integer");
                 }
                 const val = target.value.get(idx.value);
+                const origin: ValueOrigin | null = inst.arrayName && !inst.arrayName.startsWith("__")
+                    ? { name: inst.arrayName, index: idx.value }
+                    : null;
                 if (inst.arrayName && !inst.arrayName.startsWith("__")) {
-                    this.traceList.emitArrayRead(inst.arrayName, idx.value, line);
+                    this.traceList.emitArrayRead(inst.arrayName, idx.value, line, {
+                        index_var: inst.indexVar,
+                        index_vars: inst.indexVars,
+                        index_expr: inst.indexExpr,
+                        value: val,
+                    });
                 }
-                this.push(val, undo);
+                this.push(val, undo, origin);
                 this.ip++;
                 break;
             }
 
             case OpCode.ARRAY_SET: {
-                const value = this.pop(undo);
+                const { value, origin: rawOrigin } = this.popWithOrigin(undo);
                 const idx = this.pop(undo);
                 const target = this.pop(undo);
                 if (!target.isArray()) {
@@ -572,10 +655,23 @@ export class YaslVM {
                 if (!idx.isNumber() || !Number.isInteger(idx.value)) {
                     throw new Error("Array index must be an integer");
                 }
+                const prevVal = target.value.get(idx.value).copy();
                 this.recordArrayState(target.value, undo);
                 target.value.set(idx.value, value);
                 if (inst.arrayName && !inst.arrayName.startsWith("__")) {
-                    this.traceList.emitArrayWrite(inst.arrayName, new YNativeValueWrapper(target.value), line, idx.value);
+                    const source = rawOrigin && (rawOrigin.name !== inst.arrayName || rawOrigin.index !== idx.value)
+                        ? rawOrigin
+                        : undefined;
+                    this.traceList.emitArrayWrite(inst.arrayName, new YNativeValueWrapper(target.value), line, idx.value, {
+                        index_var: inst.indexVar,
+                        index_vars: inst.indexVars,
+                        index_expr: inst.indexExpr,
+                        previous_value: prevVal,
+                        source,
+                    });
+                    if (source && !value.isArray()) {
+                        this.traceList.emitCopyValue(source, { name: inst.arrayName, index: idx.value }, value, line, prevVal);
+                    }
                 }
                 this.push(value, undo);
                 this.ip++;
@@ -651,6 +747,9 @@ export class YaslVM {
                     tracer: this.traceList,
                     line,
                     identifier: inst.targetVar,
+                    argVars: inst.argVars,
+                    argVarLists: inst.argVarLists,
+                    argExprs: inst.argExprs,
                 });
                 this.push(result, undo);
                 this.ip++;

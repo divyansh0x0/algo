@@ -30,14 +30,22 @@ export type VMConstValue = string | number | boolean | null;
 export interface SourceMapEntry {
     line: number;
     column: number;
+    endLine: number;
+    endColumn: number;
     startIndex: number;
     endIndex: number;
+}
+
+export interface IndexMeta {
+    indexVar?: string;
+    indexVars?: string[];
+    indexExpr?: string;
 }
 
 export type Instruction =
     | { op: OpCode.LOAD_CONST; value: VMConstValue }
     | { op: OpCode.LOAD_VAR; name: string }
-    | { op: OpCode.STORE_VAR; name: string; declare: boolean; isConst?: boolean; hidden?: boolean }
+    | { op: OpCode.STORE_VAR; name: string; declare: boolean; isConst?: boolean; hidden?: boolean; incDelta?: number; deltaHint?: number }
     | { op: OpCode.POP }
     | { op: OpCode.DUP }
     | { op: OpCode.ENTER_SCOPE }
@@ -48,10 +56,18 @@ export type Instruction =
     | { op: OpCode.JUMP_IF_FALSE; target: number; keep?: boolean }
     | { op: OpCode.JUMP_IF_TRUE; target: number; keep?: boolean }
     | { op: OpCode.MAKE_ARRAY; count: number }
-    | { op: OpCode.ARRAY_GET; arrayName?: string }
-    | { op: OpCode.ARRAY_SET; arrayName?: string }
+    | ({ op: OpCode.ARRAY_GET; arrayName?: string } & IndexMeta)
+    | ({ op: OpCode.ARRAY_SET; arrayName?: string } & IndexMeta)
     | { op: OpCode.CALL; name: string; argCount: number }
-    | { op: OpCode.CALL_METHOD; method: string; argCount: number; targetVar?: string }
+    | {
+        op: OpCode.CALL_METHOD;
+        method: string;
+        argCount: number;
+        targetVar?: string;
+        argVars?: Array<string | undefined>;
+        argVarLists?: string[][];
+        argExprs?: Array<string | undefined>;
+    }
     | { op: OpCode.GET_PROP; name: string }
     | { op: OpCode.DEF_FN; name: string; params: string[]; entryIp: number }
     | { op: OpCode.RET }

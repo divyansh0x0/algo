@@ -235,6 +235,50 @@ describe('YaslCompiler and YaslVM', () => {
         expect(vm.stepBack()).toBe(false);
     });
 
+    it('emits rich provenance, index expression, copy, and increment/decrement traces', () => {
+        const res = compileAndRunYasl(`
+            let arr = [5, 2, 8]
+            let j = 0
+            let nextVal = arr[j + 1]
+            let tmp = arr[j]
+            arr[j] = nextVal
+            j++
+            j += 2
+            j--
+        `);
+        expect(res.hasErrors).toBe(false);
+
+        const readExpr = res.traces.find(t => t.type === TracerType.ARRAY_READ);
+        expect(readExpr).toMatchObject({
+            type: TracerType.ARRAY_READ,
+            array_name: 'arr',
+            read_index: 1,
+            index_vars: ['j'],
+            index_expr: 'j + 1',
+        });
+
+        const copyToTmp = res.traces.find(
+            t => t.type === TracerType.COPY_VALUE && t.to.name === 'tmp',
+        );
+        expect(copyToTmp).toMatchObject({
+            from: { name: 'arr', index: 0 },
+            to: { name: 'tmp' },
+        });
+
+        const copyToArr = res.traces.find(
+            t => t.type === TracerType.COPY_VALUE && t.to.name === 'arr',
+        );
+        expect(copyToArr).toMatchObject({
+            from: { name: 'nextVal' },
+            to: { name: 'arr', index: 0 },
+        });
+
+        const incs = res.traces.filter(t => t.type === TracerType.INCREMENT_VARIABLE);
+        expect(incs.map(t => t.delta)).toEqual([1, 2]);
+        const decs = res.traces.filter(t => t.type === TracerType.DECREMENT_VARIABLE);
+        expect(decs.map(t => t.delta)).toEqual([1]);
+    });
+
     it('halts cleanly when exceeding maxSteps on an infinite loop', () => {
         const { vm } = compileToVM('while (true) { let x = 1 }', 200);
         expect(() => vm.run()).toThrow(/maximum step limit/i);

@@ -8,6 +8,8 @@ export class ECText implements EntityComponent {
         public fontSize: number = 20,
         public fontFamily: string = DEFAULT_CANVAS_FONT_FAMILY,
         public relX: number = 0,
-        public relY: number = 0) {
+        public relY: number = 0,
+        public textAlign: CanvasTextAlign = "center",
+    ) {
     }
 }

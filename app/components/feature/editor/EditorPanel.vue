@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import EditorPresenter from '../../../lib/core/editor/presenter/EditorPresenter';
 import { YaslSyntaxHighlighter } from '../../../lib/core/editor/services/YaslSyntaxHighlighter';
-import { EditorView } from '../../../lib/core/editor/view/EditorView';
+import { EditorView, type EditorTraceSpan } from '../../../lib/core/editor/view/EditorView';
 import { compileAndRunYasl } from '../../../lib/core/yasl/runner';
 import type { KeybindingPresetId } from '../../../lib/core/settings/types';
 import type { YTracer } from '../../../lib/core/yasl/tracer/YTracers';
@@ -19,6 +19,11 @@ const props = defineProps({
     },
     activeLine: {
         type: Number as PropType<number | null>,
+        required: false,
+        default: null,
+    },
+    activeSpan: {
+        type: Object as PropType<EditorTraceSpan | null>,
         required: false,
         default: null,
     },
@@ -122,6 +127,7 @@ onMounted(() => {
     });
     setCode(props.code);
     editorView.setHighlightedLine(props.activeLine);
+    editorView.setHighlightedSpan(props.activeSpan);
 });
 
 onBeforeUnmount(() => {
@@ -140,6 +146,9 @@ function setCode(newCode: string) {
 watch(() => props.code, setCode);
 watch(() => props.activeLine, (line) => {
     editorView?.setHighlightedLine(line);
+});
+watch(() => props.activeSpan, (span) => {
+    editorView?.setHighlightedSpan(span);
 });
 watch(() => [props.tabSize, props.useSoftTabs] as const, ([size, soft]) => {
     presenter?.updateSettings({ tabSize: size, useSoftTabs: soft });

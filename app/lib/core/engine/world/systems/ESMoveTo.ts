@@ -18,8 +18,19 @@ export class ESMoveTo implements EntitySystem {
             const pos = world.getComponent(entity, ECPosition);
             if (!moveTo || !pos) continue;
 
-            moveTo.elapsedTimeMs += dt_ms;
-            const t = Math.min(moveTo.elapsedTimeMs / moveTo.durationMs, 1);
+            if (moveTo.delayMs > 0) {
+                moveTo.delayMs -= dt_ms;
+                if (moveTo.delayMs > 0) {
+                    continue;
+                }
+                const overflow = -moveTo.delayMs;
+                moveTo.delayMs = 0;
+                moveTo.elapsedTimeMs += overflow;
+            } else {
+                moveTo.elapsedTimeMs += dt_ms;
+            }
+
+            const t = Math.min(moveTo.elapsedTimeMs / Math.max(1, moveTo.durationMs), 1);
             if (t >= 1) {
                 pos.set(moveTo.finalPos.x, moveTo.finalPos.y);
                 world.removeComponent(entity, ECMoveTo);

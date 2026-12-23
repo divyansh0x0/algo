@@ -2,14 +2,20 @@ import { ThemeManager, type ThemeStyle } from "../../theme";
 import type { Color } from "../../utils";
 import { Vector2D } from "../../utils";
 import {
+    ECAxisAlignedBoundingBox,
     ECBackgroundColor,
+    ECBezierArrow,
     ECBorderColor,
     ECCircle,
+    ECClipRect,
+    ECCounterSlide,
     ECDrawableStyle,
+    ECOpacity,
     ECPosition,
     ECRectangle,
     ECText,
-    ECTextColor
+    ECTextColor,
+    ECZOrder,
 } from "../components";
 import type { Entity } from "../Entity";
 import { ERCamera } from "../resources";
@@ -18,21 +24,69 @@ import type { EntitySystem } from "./EntitySystem";
 
 type Renderer = (entity: Entity, pos: Vector2D, world: World) => void;
 
+interface SideAnchor {
+    x: number;
+    y: number;
+    nx: number;
+    ny: number;
+}
+
 export interface ESRenderOptions {
     cellSize?: number;
     showGrid?: boolean;
     showDebugHud?: boolean;
 }
 
+function getBoxSideAnchors(pos: ECPosition, aabb: ECAxisAlignedBoundingBox): SideAnchor[] {
+    return [
+        { x: pos.x + aabb.halfWidth, y: pos.y, nx: 1, ny: 0 },
+        { x: pos.x - aabb.halfWidth, y: pos.y, nx: -1, ny: 0 },
+        { x: pos.x, y: pos.y + aabb.halfHeight, nx: 0, ny: 1 },
+        { x: pos.x, y: pos.y - aabb.halfHeight, nx: 0, ny: -1 },
+    ];
+}
+
+export function computeClosestSidePair(
+    posA: ECPosition,
+    aabbA: ECAxisAlignedBoundingBox,
+    posB: ECPosition,
+    aabbB: ECAxisAlignedBoundingBox,
+): { from: SideAnchor; to: SideAnchor; distance: number } {
+    const sidesA = getBoxSideAnchors(posA, aabbA);
+    const sidesB = getBoxSideAnchors(posB, aabbB);
+
+    let bestFrom = sidesA[0]!;
+    let bestTo = sidesB[0]!;
+    let bestDistSq = Infinity;
+
+    for (const a of sidesA) {
+        for (const b of sidesB) {
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                bestFrom = a;
+                bestTo = b;
+            }
+        }
+    }
+
+    return { from: bestFrom, to: bestTo, distance: Math.sqrt(bestDistSq) };
+}
+
 export class ESRender implements EntitySystem {
     private readonly cellSize: number;
     private showGrid: boolean;
     private showDebugHud: boolean;
+    private sortedEntities: Entity[] = [];
+    private renderPos = new Vector2D(0, 0);
 
     private renderers = new Map<ComponentClass, Renderer>([
         [ECRectangle, this.renderRectangle.bind(this)],
         [ECCircle, this.renderCircle.bind(this)],
-        [ECText, this.renderText.bind(this)]
+        [ECCounterSlide, this.renderCounterSlide.bind(this)],
+        [ECText, this.renderText.bind(this)],
     ]);
     private fpsTracker = {
         fps: 0,
@@ -80,18 +134,46 @@ export class ESRender implements EntitySystem {
             this.renderGrids(camera, this.ctx.canvas.width / dpr, this.ctx.canvas.height / dpr);
         }
 
-        const renderPos = new Vector2D(0, 0);
-        for (const entity of world.getEntities()) {
+        const entities = world.getEntities();
+        this.sortedEntities.length = entities.length;
+        for (let i = 0; i < entities.length; i++) {
+            this.sortedEntities[i] = entities[i]!;
+        }
+        this.sortedEntities.sort((a, b) => {
+            const za = world.getComponent(a, ECZOrder)?.z ?? 100;
+            const zb = world.getComponent(b, ECZOrder)?.z ?? 100;
+            return za - zb;
+        });
+
+        for (let i = 0; i < this.sortedEntities.length; i++) {
+            const entity = this.sortedEntities[i]!;
+            const arrow = world.getComponent(entity, ECBezierArrow);
+            if (arrow) {
+                const selfAlpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
+                if (selfAlpha > 0.01) {
+                    this.renderBezierArrow(arrow, world, selfAlpha);
+                }
+                continue;
+            }
+
             const pos = world.getComponent(entity, ECPosition);
             if (!pos) continue;
 
-            renderPos.set(pos.x, pos.y);
+            const alpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
+            if (alpha <= 0.01) continue;
 
+            this.renderPos.set(pos.x, pos.y);
+            const hasSlide = world.entityHas(entity, ECCounterSlide);
+
+            this.ctx.save();
+            this.ctx.globalAlpha *= alpha;
             for (const [component, renderer] of this.renderers) {
+                if (component === ECText && hasSlide) continue;
                 if (world.entityHas(entity, component)) {
-                    renderer(entity, renderPos, world);
+                    renderer(entity, this.renderPos, world);
                 }
             }
+            this.ctx.restore();
         }
         this.ctx.restore();
 
@@ -109,6 +191,25 @@ export class ESRender implements EntitySystem {
         return window.devicePixelRatio || 1;
     }
 
+    private traceRoundedRect(x: number, y: number, w: number, h: number, radius: number): void {
+        const r = Math.min(radius, w * 0.5, h * 0.5);
+        this.ctx.beginPath();
+        if (typeof this.ctx.roundRect === "function") {
+            this.ctx.roundRect(x, y, w, h, r);
+        } else {
+            this.ctx.moveTo(x + r, y);
+            this.ctx.lineTo(x + w - r, y);
+            this.ctx.arcTo(x + w, y, x + w, y + r, r);
+            this.ctx.lineTo(x + w, y + h - r);
+            this.ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+            this.ctx.lineTo(x + r, y + h);
+            this.ctx.arcTo(x, y + h, x, y + h - r, r);
+            this.ctx.lineTo(x, y + r);
+            this.ctx.arcTo(x, y, x + r, y, r);
+        }
+        this.ctx.closePath();
+    }
+
     private renderRectangle(entity: Entity, pos: Vector2D, world: World): void {
         const rect = world.getComponent(entity, ECRectangle)!;
         const x = -rect.width * 0.5;
@@ -117,17 +218,31 @@ export class ESRender implements EntitySystem {
         this.ctx.save();
         this.ctx.translate(pos.x, pos.y);
 
-        if (rect.drawStyle === ECDrawableStyle.Fill || rect.drawStyle === ECDrawableStyle.FillAndStroke) {
-            const bg = world.getComponent(entity, ECBackgroundColor);
-            this.applyFillColor(bg?.value, bg?.themeKey ?? "surface");
-            this.ctx.fillRect(x, y, rect.width, rect.height);
-        }
-
-        if (rect.drawStyle === ECDrawableStyle.Stroke || rect.drawStyle === ECDrawableStyle.FillAndStroke) {
-            const border = world.getComponent(entity, ECBorderColor);
-            this.applyStrokeColor(border?.value, border?.themeKey ?? "border");
-            this.ctx.lineWidth = 1;
-            this.ctx.strokeRect(x, y, rect.width, rect.height);
+        if (rect.radius > 0) {
+            this.traceRoundedRect(x, y, rect.width, rect.height, rect.radius);
+            if (rect.drawStyle === ECDrawableStyle.Fill || rect.drawStyle === ECDrawableStyle.FillAndStroke) {
+                const bg = world.getComponent(entity, ECBackgroundColor);
+                this.applyFillColor(bg?.value, bg?.themeKey ?? "surface");
+                this.ctx.fill();
+            }
+            if (rect.drawStyle === ECDrawableStyle.Stroke || rect.drawStyle === ECDrawableStyle.FillAndStroke) {
+                const border = world.getComponent(entity, ECBorderColor);
+                this.applyStrokeColor(border?.value, border?.themeKey ?? "border");
+                this.ctx.lineWidth = 1;
+                this.ctx.stroke();
+            }
+        } else {
+            if (rect.drawStyle === ECDrawableStyle.Fill || rect.drawStyle === ECDrawableStyle.FillAndStroke) {
+                const bg = world.getComponent(entity, ECBackgroundColor);
+                this.applyFillColor(bg?.value, bg?.themeKey ?? "surface");
+                this.ctx.fillRect(x, y, rect.width, rect.height);
+            }
+            if (rect.drawStyle === ECDrawableStyle.Stroke || rect.drawStyle === ECDrawableStyle.FillAndStroke) {
+                const border = world.getComponent(entity, ECBorderColor);
+                this.applyStrokeColor(border?.value, border?.themeKey ?? "border");
+                this.ctx.lineWidth = 1;
+                this.ctx.strokeRect(x, y, rect.width, rect.height);
+            }
         }
 
         this.ctx.restore();
@@ -157,15 +272,110 @@ export class ESRender implements EntitySystem {
     private renderText(entity: Entity, pos: Vector2D, world: World): void {
         const text = world.getComponent(entity, ECText)!;
         const color = world.getComponent(entity, ECTextColor);
+        const clip = world.getComponent(entity, ECClipRect);
 
         this.ctx.save();
+        this.ctx.translate(pos.x, pos.y);
+        if (clip) {
+            this.traceRoundedRect(-clip.width * 0.5, -clip.height * 0.5, clip.width, clip.height, clip.radius);
+            this.ctx.clip();
+        }
         this.applyFillColor(color?.value, color?.themeKey ?? "textPrimary");
         this.ctx.font = `${text.fontSize}px ${text.fontFamily}`;
+        this.ctx.textAlign = text.textAlign;
+        this.ctx.textBaseline = "middle";
+        this.ctx.fillText(text.text, text.relX, text.relY);
+        this.ctx.restore();
+    }
+
+    private renderCounterSlide(entity: Entity, pos: Vector2D, world: World): void {
+        const slide = world.getComponent(entity, ECCounterSlide)!;
+        const color = world.getComponent(entity, ECTextColor);
+        const clip = world.getComponent(entity, ECClipRect);
+        const count = slide.values.length;
+        if (count === 0) return;
+
+        const rawT = Math.min(1, Math.max(0, slide.elapsedTimeMs / Math.max(1, slide.durationMs)));
+        const progress = slide.easing(rawT);
+        const span = Math.max(0, count - 1);
+        const stepWidth = slide.cellWidth * 0.92;
+
+        this.ctx.save();
+        this.ctx.translate(pos.x, pos.y);
+        if (clip) {
+            this.traceRoundedRect(-clip.width * 0.5, -clip.height * 0.5, clip.width, clip.height, clip.radius);
+            this.ctx.clip();
+        } else {
+            this.traceRoundedRect(-slide.cellWidth * 0.5, -slide.cellWidth * 0.5, slide.cellWidth, slide.cellWidth, 6);
+            this.ctx.clip();
+        }
+
+        this.applyFillColor(color?.value, color?.themeKey ?? "primary");
+        this.ctx.font = `${slide.fontSize}px ${slide.fontFamily}`;
         this.ctx.textAlign = "center";
         this.ctx.textBaseline = "middle";
 
-        this.ctx.translate(pos.x, pos.y);
-        this.ctx.fillText(text.text, text.relX, text.relY);
+        const baseAlpha = this.ctx.globalAlpha;
+        for (let i = 0; i < count; i++) {
+            // Increase runs right-to-left; decrease runs left-to-right.
+            const offset = slide.direction === "increase"
+                ? (i - progress * span) * stepWidth
+                : (progress * span - i) * stepWidth;
+            if (Math.abs(offset) > slide.cellWidth) continue;
+
+            const fade = Math.max(0, 1 - Math.abs(offset) / (slide.cellWidth * 0.85));
+            this.ctx.globalAlpha = baseAlpha * fade;
+            this.ctx.fillText(slide.values[i]!, offset, 0);
+        }
+
+        this.ctx.restore();
+    }
+
+    private renderBezierArrow(arrow: ECBezierArrow, world: World, selfAlpha: number): void {
+        const posA = world.getComponent(arrow.fromEntity, ECPosition);
+        const posB = world.getComponent(arrow.toEntity, ECPosition);
+        const aabbA = world.getComponent(arrow.fromEntity, ECAxisAlignedBoundingBox);
+        const aabbB = world.getComponent(arrow.toEntity, ECAxisAlignedBoundingBox);
+        if (!posA || !posB || !aabbA || !aabbB) return;
+
+        const alphaA = world.getComponent(arrow.fromEntity, ECOpacity)?.alpha ?? 1;
+        const alphaB = world.getComponent(arrow.toEntity, ECOpacity)?.alpha ?? 1;
+        const arrowAlpha = Math.min(selfAlpha, alphaA, alphaB);
+        if (arrowAlpha <= 0.01) return;
+
+        const { from, to, distance } = computeClosestSidePair(posA, aabbA, posB, aabbB);
+        const handle = Math.max(24, Math.min(distance * 0.45, 92));
+        const cp1x = from.x + from.nx * handle;
+        const cp1y = from.y + from.ny * handle;
+        const cp2x = to.x + to.nx * handle;
+        const cp2y = to.y + to.ny * handle;
+
+        this.ctx.save();
+        this.ctx.globalAlpha *= arrowAlpha;
+        this.applyStrokeColor(undefined, arrow.themeKey);
+        this.ctx.lineWidth = arrow.lineWidth;
+        this.ctx.beginPath();
+        this.ctx.moveTo(from.x, from.y);
+        if (typeof this.ctx.bezierCurveTo === "function") {
+            this.ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, to.x, to.y);
+        } else {
+            this.ctx.lineTo(to.x, to.y);
+        }
+        this.ctx.stroke();
+
+        // Arrowhead arrives perpendicular into the target box side.
+        const dirX = -to.nx;
+        const dirY = -to.ny;
+        const perpX = -dirY;
+        const perpY = dirX;
+        const headLen = 7;
+        const headHalfWidth = 4;
+
+        this.ctx.beginPath();
+        this.ctx.moveTo(to.x - dirX * headLen + perpX * headHalfWidth, to.y - dirY * headLen + perpY * headHalfWidth);
+        this.ctx.lineTo(to.x, to.y);
+        this.ctx.lineTo(to.x - dirX * headLen - perpX * headHalfWidth, to.y - dirY * headLen - perpY * headHalfWidth);
+        this.ctx.stroke();
         this.ctx.restore();
     }
 

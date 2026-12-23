@@ -8,10 +8,18 @@
 import type { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
 import type { YTokenBinaryOp, YTokenUnaryOp } from "../YToken";
 
+export interface ValueOrigin {
+    name: string;
+    index?: number;
+}
+
 export enum TracerType {
     DECLARE_VARIABLE,
     DECLARE_FUNCTION,
     ASSIGN_VARIABLE,
+    INCREMENT_VARIABLE,
+    DECREMENT_VARIABLE,
+    COPY_VALUE,
 
     BINARY_OPERATION,
     UNARY_OPERATION,
@@ -22,6 +30,7 @@ export enum TracerType {
 
     ENTER_BLOCK,
     EXIT_BLOCK,
+    EXIT_SCOPE,
 
     ARRAY_READ,
     ARRAY_WRITE,
@@ -31,9 +40,16 @@ export enum TracerType {
     COMPARE,
 }
 
+export interface TraceSpan {
+    line: number;
+    startCol: number;
+    endCol: number;
+}
+
 export interface YTracer {
     type: TracerType;
     line: number;
+    span?: TraceSpan;
 }
 
 export interface YTracerDeclareVariable extends YTracer {
@@ -41,12 +57,47 @@ export interface YTracerDeclareVariable extends YTracer {
     line: number;
     variable_name: string;
     assigned_value?: YNativeValueWrapper;
+    scope_depth?: number;
+    source?: ValueOrigin;
 }
 
 export interface YTracerAssignVariable extends YTracer {
     type: TracerType.ASSIGN_VARIABLE;
     variable_name: string;
     value: YNativeValueWrapper;
+    previous_value?: YNativeValueWrapper;
+    delta?: number;
+    source?: ValueOrigin;
+    scope_depth?: number;
+}
+
+export interface YTracerIncrementVariable extends YTracer {
+    type: TracerType.INCREMENT_VARIABLE;
+    variable_name: string;
+    delta: number;
+    previous_value: number;
+    value: number;
+}
+
+export interface YTracerDecrementVariable extends YTracer {
+    type: TracerType.DECREMENT_VARIABLE;
+    variable_name: string;
+    delta: number;
+    previous_value: number;
+    value: number;
+}
+
+export interface YTracerCopyValue extends YTracer {
+    type: TracerType.COPY_VALUE;
+    from: ValueOrigin;
+    to: ValueOrigin;
+    value: YNativeValueWrapper;
+    previous_value?: YNativeValueWrapper;
+}
+
+export interface YTracerExitScope extends YTracer {
+    type: TracerType.EXIT_SCOPE;
+    scope_depth: number;
 }
 
 export interface YTracerBinaryOperation extends YTracer {
@@ -69,12 +120,21 @@ export interface YTracerArrayWrite extends YTracer {
     array_name: string;
     value: YNativeValueWrapper;
     index?: number;
+    index_var?: string;
+    index_vars?: string[];
+    index_expr?: string;
+    previous_value?: YNativeValueWrapper;
+    source?: ValueOrigin;
 }
 
 export interface YTracerArrayRead extends YTracer {
     type: TracerType.ARRAY_READ;
     array_name: string;
     read_index: number;
+    index_var?: string;
+    index_vars?: string[];
+    index_expr?: string;
+    value?: YNativeValueWrapper;
 }
 
 export interface YTracerArraySwap extends YTracer {
@@ -82,6 +142,12 @@ export interface YTracerArraySwap extends YTracer {
     array_name: string;
     index1: number;
     index2: number;
+    index_var1?: string;
+    index_var2?: string;
+    index_vars1?: string[];
+    index_vars2?: string[];
+    index_expr1?: string;
+    index_expr2?: string;
 }
 
 export interface YTracerJump extends YTracer {

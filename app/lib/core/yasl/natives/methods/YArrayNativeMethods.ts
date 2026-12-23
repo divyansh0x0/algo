@@ -27,7 +27,14 @@ YArrayNativeMethods.register("swap", (arr, args, context): YNativeValueWrapper =
     arr.set(j, a);
     arr.set(i, b);
 
-    context.tracer.emitArraySwap(context.identifier ?? "unknown", i, j, context.line);
+    context.tracer.emitArraySwap(context.identifier ?? "unknown", i, j, context.line, {
+        index_var1: context.argVars?.[0],
+        index_var2: context.argVars?.[1],
+        index_vars1: context.argVarLists?.[0],
+        index_vars2: context.argVarLists?.[1],
+        index_expr1: context.argExprs?.[0],
+        index_expr2: context.argExprs?.[1],
+    });
     return YNativeValueWrapper.NULL;
 });
 

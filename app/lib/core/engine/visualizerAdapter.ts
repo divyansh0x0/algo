@@ -1,24 +1,56 @@
 import type { YNativeValueWrapper } from "../yasl";
 import {
     TracerType,
+    type TraceSpan,
     type YTracer,
+    type YTracerArrayRead,
     type YTracerArraySwap,
     type YTracerArrayWrite,
+    type YTracerAssignVariable,
+    type YTracerCopyValue,
     type YTracerDeclareVariable,
+    type YTracerDecrementVariable,
+    type YTracerIncrementVariable,
 } from "../yasl/tracer/YTracers";
-import type { ArrayHighlightState, VisualArraySnapshot, VisualValueType } from "./visualizer";
+import type {
+    ArrayHighlightState,
+    IndexLinkSpec,
+    ValueTarget,
+    VisualMemoryVar,
+    VisualValueType,
+} from "./visualizer";
 
 export type VisualCommand =
     | {
-        kind: "addArray";
+        kind: "setVar";
         name: string;
-        values: VisualValueType[];
-        activeIndices?: number[];
+        value: VisualValueType;
+        isScalar: boolean;
+        scopeDepth: number;
+        activePaths?: number[][];
+        highlights?: ArrayHighlightState[];
+        indexLink?: IndexLinkSpec;
+    }
+    | {
+        kind: "removeVar";
+        name: string;
         highlights?: ArrayHighlightState[];
     }
     | {
-        kind: "removeArray";
+        kind: "slideVar";
         name: string;
+        fromValue: number;
+        toValue: number;
+        highlights?: ArrayHighlightState[];
+    }
+    | {
+        kind: "copyValue";
+        from: ValueTarget;
+        to: ValueTarget;
+        value: VisualValueType;
+        prevValue?: VisualValueType;
+        writeDestination?: boolean;
+        restoreDestinationValue?: VisualValueType;
         highlights?: ArrayHighlightState[];
     }
     | {
@@ -26,6 +58,12 @@ export type VisualCommand =
         name: string;
         index1: number;
         index2: number;
+        useTempBox?: boolean;
+        highlights?: ArrayHighlightState[];
+    }
+    | {
+        kind: "highlight";
+        indexLink?: IndexLinkSpec;
         highlights?: ArrayHighlightState[];
     }
     | {
@@ -36,9 +74,10 @@ export type VisualCommand =
 export interface VisualSceneSnapshot {
     stepIndex: number;
     line: number;
+    span?: TraceSpan;
     command: VisualCommand;
     reverseCommand: VisualCommand;
-    arrays: VisualArraySnapshot[];
+    vars: VisualMemoryVar[];
 }
 
 function cloneVisualValue(value: VisualValueType): VisualValueType {
@@ -48,7 +87,8 @@ function cloneVisualValue(value: VisualValueType): VisualValueType {
     return value;
 }
 
-function resolveNativeWrapper(wrapper: YNativeValueWrapper): VisualValueType {
+function resolveNativeWrapper(wrapper: YNativeValueWrapper | undefined): VisualValueType {
+    if (!wrapper) return null;
     if (wrapper.isArray()) {
         return wrapper.value.getArray().map(resolveNativeWrapper);
     }
@@ -59,19 +99,177 @@ function resolveNativeWrapper(wrapper: YNativeValueWrapper): VisualValueType {
     return String(raw);
 }
 
+function originToTarget(origin: { name: string; index?: number }): ValueTarget {
+    return {
+        name: origin.name,
+        path: origin.index !== undefined ? [origin.index] : [],
+    };
+}
+
+function readTargetValue(state: Map<string, VisualMemoryVar>, target: ValueTarget): VisualValueType {
+    const entry = state.get(target.name);
+    if (!entry) return null;
+    let cursor: VisualValueType = entry.value;
+    for (const idx of target.path ?? []) {
+        if (!Array.isArray(cursor)) return null;
+        cursor = cursor[idx] ?? null;
+    }
+    return cloneVisualValue(cursor);
+}
+
+function writeTargetValue(state: Map<string, VisualMemoryVar>, target: ValueTarget, value: VisualValueType): void {
+    const entry = state.get(target.name);
+    if (!entry) return;
+    const path = target.path ?? [];
+    if (path.length === 0) {
+        entry.value = cloneVisualValue(value);
+        return;
+    }
+    let cursor: VisualValueType = entry.value;
+    for (let i = 0; i < path.length - 1; i++) {
+        if (!Array.isArray(cursor)) return;
+        cursor = cursor[path[i]!]!;
+    }
+    if (Array.isArray(cursor)) {
+        cursor[path[path.length - 1]!] = cloneVisualValue(value);
+    }
+}
+
+function clearHighlights(state: Map<string, VisualMemoryVar>): void {
+    for (const entry of state.values()) {
+        entry.activePaths = [];
+    }
+}
+
+function cloneHighlights(state: Map<string, VisualMemoryVar>): ArrayHighlightState[] {
+    const out: ArrayHighlightState[] = [];
+    for (const entry of state.values()) {
+        if (entry.activePaths.length > 0) {
+            out.push({
+                name: entry.name,
+                paths: entry.activePaths.map(p => [...p]),
+            });
+        }
+    }
+    return out;
+}
+
+function cloneVarSnapshots(state: Map<string, VisualMemoryVar>): VisualMemoryVar[] {
+    const out: VisualMemoryVar[] = [];
+    for (const entry of state.values()) {
+        out.push({
+            name: entry.name,
+            value: cloneVisualValue(entry.value),
+            isScalar: entry.isScalar,
+            scopeDepth: entry.scopeDepth,
+            activePaths: entry.activePaths.map(p => [...p]),
+        });
+    }
+    return out;
+}
+
 export function traceToVisualCommand(trace: YTracer): VisualCommand {
     switch (trace.type) {
         case TracerType.DECLARE_VARIABLE: {
-            const declaration = trace as YTracerDeclareVariable;
-            const wrapper = declaration.assigned_value;
-            if (!wrapper || !wrapper.isArray()) {
+            const decl = trace as YTracerDeclareVariable;
+            const value = resolveNativeWrapper(decl.assigned_value);
+            return {
+                kind: "setVar",
+                name: decl.variable_name,
+                value,
+                isScalar: !Array.isArray(value),
+                scopeDepth: decl.scope_depth ?? 0,
+            };
+        }
+        case TracerType.ASSIGN_VARIABLE: {
+            const assign = trace as YTracerAssignVariable;
+            const value = resolveNativeWrapper(assign.value);
+            return {
+                kind: "setVar",
+                name: assign.variable_name,
+                value,
+                isScalar: !Array.isArray(value),
+                scopeDepth: assign.scope_depth ?? 0,
+            };
+        }
+        case TracerType.INCREMENT_VARIABLE: {
+            const inc = trace as YTracerIncrementVariable;
+            return {
+                kind: "slideVar",
+                name: inc.variable_name,
+                fromValue: inc.previous_value,
+                toValue: inc.value,
+            };
+        }
+        case TracerType.DECREMENT_VARIABLE: {
+            const dec = trace as YTracerDecrementVariable;
+            return {
+                kind: "slideVar",
+                name: dec.variable_name,
+                fromValue: dec.previous_value,
+                toValue: dec.value,
+            };
+        }
+        case TracerType.COPY_VALUE: {
+            const copy = trace as YTracerCopyValue;
+            return {
+                kind: "copyValue",
+                from: originToTarget(copy.from),
+                to: originToTarget(copy.to),
+                value: resolveNativeWrapper(copy.value),
+                prevValue: copy.previous_value ? resolveNativeWrapper(copy.previous_value) : undefined,
+            };
+        }
+        case TracerType.ARRAY_READ: {
+            const read = trace as YTracerArrayRead;
+            if (typeof read.array_name !== "string" || !Number.isInteger(read.read_index)) {
                 return { kind: "none" };
             }
-            const values = wrapper.value.getArray().map(resolveNativeWrapper);
+            const highlights: ArrayHighlightState[] = [
+                { name: read.array_name, paths: [[read.read_index]] },
+            ];
+            for (const v of read.index_vars ?? []) {
+                highlights.push({ name: v, paths: [[]] });
+            }
             return {
-                kind: "addArray",
-                name: declaration.variable_name,
-                values,
+                kind: "highlight",
+                highlights,
+                indexLink: (read.index_var || read.index_expr)
+                    ? {
+                        arrayName: read.array_name,
+                        index: read.read_index,
+                        indexVar: read.index_var,
+                        indexVars: read.index_vars,
+                        indexExpr: read.index_expr,
+                    }
+                    : undefined,
+            };
+        }
+        case TracerType.ARRAY_WRITE: {
+            const write = trace as YTracerArrayWrite;
+            if (typeof write.array_name !== "string" || !write.value || !write.value.isArray()) {
+                return { kind: "none" };
+            }
+            const values = write.value.value.getArray().map(resolveNativeWrapper);
+            const activePaths = write.index !== undefined && Number.isInteger(write.index) && write.index >= 0
+                ? [[write.index]]
+                : [];
+            return {
+                kind: "setVar",
+                name: write.array_name,
+                value: values,
+                isScalar: false,
+                scopeDepth: 0,
+                activePaths,
+                indexLink: write.index !== undefined && (write.index_var || write.index_expr)
+                    ? {
+                        arrayName: write.array_name,
+                        index: write.index,
+                        indexVar: write.index_var,
+                        indexVars: write.index_vars,
+                        indexExpr: write.index_expr,
+                    }
+                    : undefined,
             };
         }
         case TracerType.ARRAY_SWAP: {
@@ -87,22 +285,7 @@ export function traceToVisualCommand(trace: YTracer): VisualCommand {
                 name: swap.array_name,
                 index1: swap.index1,
                 index2: swap.index2,
-            };
-        }
-        case TracerType.ARRAY_WRITE: {
-            const write = trace as YTracerArrayWrite;
-            if (typeof write.array_name !== "string" || !write.value || !write.value.isArray()) {
-                return { kind: "none" };
-            }
-            const values = write.value.value.getArray().map(resolveNativeWrapper);
-            const activeIndices = write.index !== undefined && Number.isInteger(write.index) && write.index >= 0
-                ? [write.index]
-                : [];
-            return {
-                kind: "addArray",
-                name: write.array_name,
-                values,
-                activeIndices,
+                useTempBox: true,
             };
         }
         default:
@@ -110,100 +293,195 @@ export function traceToVisualCommand(trace: YTracer): VisualCommand {
     }
 }
 
-function cloneArraySnapshots(state: Map<string, VisualArraySnapshot>): VisualArraySnapshot[] {
-    const out: VisualArraySnapshot[] = [];
-    for (const entry of state.values()) {
-        out.push({
-            name: entry.name,
-            values: entry.values.map(cloneVisualValue),
-            activeIndices: [...entry.activeIndices],
-        });
-    }
-    return out;
-}
-
-function cloneHighlights(state: Map<string, VisualArraySnapshot>): ArrayHighlightState[] {
-    const out: ArrayHighlightState[] = [];
-    for (const entry of state.values()) {
-        if (entry.activeIndices.length > 0) {
-            out.push({
-                name: entry.name,
-                activeIndices: [...entry.activeIndices],
-            });
-        }
-    }
-    return out;
-}
-
 export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
-    const current = new Map<string, VisualArraySnapshot>();
+    const current = new Map<string, VisualMemoryVar>();
     const snapshots: VisualSceneSnapshot[] = [];
 
     for (let i = 0; i < traces.length; i++) {
         const trace = traces[i]!;
-        const rawCommand = traceToVisualCommand(trace);
         const prevHighlights = cloneHighlights(current);
 
-        let command: VisualCommand = rawCommand;
+        // Keep declared variables visible in the memory space across block exits.
+        if (trace.type === TracerType.EXIT_SCOPE) {
+            continue;
+        }
+
+        const raw = traceToVisualCommand(trace);
+        if (raw.kind === "none") continue;
+
+        let command: VisualCommand = raw;
         let reverseCommand: VisualCommand = { kind: "none", highlights: prevHighlights };
 
-        if (rawCommand.kind === "addArray") {
-            const prevEntry = current.get(rawCommand.name);
-            if (prevEntry) {
+        if (raw.kind === "setVar") {
+            const prev = current.get(raw.name);
+            const scopeDepth = trace.type === TracerType.ARRAY_WRITE
+                ? (prev?.scopeDepth ?? 0)
+                : raw.scopeDepth;
+            const activePaths = raw.activePaths ?? (raw.isScalar ? [[]] : []);
+
+            clearHighlights(current);
+            if (prev) {
                 reverseCommand = {
-                    kind: "addArray",
-                    name: prevEntry.name,
-                    values: prevEntry.values.map(cloneVisualValue),
-                    activeIndices: [...prevEntry.activeIndices],
+                    kind: "setVar",
+                    name: prev.name,
+                    value: cloneVisualValue(prev.value),
+                    isScalar: prev.isScalar,
+                    scopeDepth: prev.scopeDepth,
+                    activePaths: prev.activePaths.map(p => [...p]),
                     highlights: prevHighlights,
                 };
             } else {
                 reverseCommand = {
-                    kind: "removeArray",
-                    name: rawCommand.name,
+                    kind: "removeVar",
+                    name: raw.name,
                     highlights: prevHighlights,
                 };
             }
 
-            current.set(rawCommand.name, {
-                name: rawCommand.name,
-                values: rawCommand.values.map(cloneVisualValue),
-                activeIndices: rawCommand.activeIndices ? [...rawCommand.activeIndices] : [],
+            const nextHighlights: ArrayHighlightState[] = [];
+            if (activePaths.length > 0) {
+                nextHighlights.push({ name: raw.name, paths: activePaths.map(p => [...p]) });
+            }
+            if (trace.type === TracerType.ARRAY_WRITE) {
+                for (const v of (trace as YTracerArrayWrite).index_vars ?? []) {
+                    if (current.has(v)) {
+                        nextHighlights.push({ name: v, paths: [[]] });
+                    }
+                }
+            }
+
+            current.set(raw.name, {
+                name: raw.name,
+                value: cloneVisualValue(raw.value),
+                isScalar: raw.isScalar,
+                scopeDepth,
+                activePaths: activePaths.map(p => [...p]),
             });
-        } else if (rawCommand.kind === "swapArray") {
-            const target = current.get(rawCommand.name);
-            const { index1, index2 } = rawCommand;
+            for (const hl of nextHighlights) {
+                const entry = current.get(hl.name);
+                if (entry) entry.activePaths = hl.paths?.map(p => [...p]) ?? [];
+            }
+
+            command = {
+                ...raw,
+                scopeDepth,
+                activePaths,
+                highlights: nextHighlights,
+            };
+        } else if (raw.kind === "slideVar") {
+            const prev = current.get(raw.name);
+            clearHighlights(current);
+            if (prev) {
+                prev.value = raw.toValue;
+                prev.activePaths = [[]];
+            } else {
+                current.set(raw.name, {
+                    name: raw.name,
+                    value: raw.toValue,
+                    isScalar: true,
+                    scopeDepth: 0,
+                    activePaths: [[]],
+                });
+            }
+            const nextHighlights: ArrayHighlightState[] = [{ name: raw.name, paths: [[]] }];
+            command = { ...raw, highlights: nextHighlights };
+            reverseCommand = {
+                kind: "slideVar",
+                name: raw.name,
+                fromValue: raw.toValue,
+                toValue: raw.fromValue,
+                highlights: prevHighlights,
+            };
+        } else if (raw.kind === "copyValue") {
+            const prevDestValue = raw.prevValue !== undefined
+                ? cloneVisualValue(raw.prevValue)
+                : readTargetValue(current, raw.to);
+            clearHighlights(current);
+            writeTargetValue(current, raw.to, raw.value);
+
+            const fromEntry = current.get(raw.from.name);
+            if (fromEntry) fromEntry.activePaths = [raw.from.path ? [...raw.from.path] : []];
+            const toEntry = current.get(raw.to.name);
+            if (toEntry) toEntry.activePaths = [raw.to.path ? [...raw.to.path] : []];
+
+            const nextHighlights = cloneHighlights(current);
+            command = {
+                ...raw,
+                prevValue: prevDestValue,
+                writeDestination: true,
+                highlights: nextHighlights,
+            };
+            reverseCommand = {
+                kind: "copyValue",
+                from: raw.to,
+                to: raw.from,
+                value: raw.value,
+                writeDestination: false,
+                restoreDestinationValue: prevDestValue,
+                highlights: prevHighlights,
+            };
+        } else if (raw.kind === "highlight") {
+            clearHighlights(current);
+            const nextHighlights: ArrayHighlightState[] = [];
+            for (const hl of raw.highlights ?? []) {
+                const entry = current.get(hl.name);
+                if (!entry) continue;
+                entry.activePaths = hl.paths?.map(p => [...p]) ?? [];
+                nextHighlights.push({ name: hl.name, paths: entry.activePaths.map(p => [...p]) });
+            }
+            command = {
+                ...raw,
+                highlights: nextHighlights,
+            };
+        } else if (raw.kind === "swapArray") {
+            const target = current.get(raw.name);
+            const { index1, index2 } = raw;
             if (
                 target
-                && index1 >= 0 && index1 < target.values.length
-                && index2 >= 0 && index2 < target.values.length
+                && Array.isArray(target.value)
+                && index1 >= 0 && index1 < target.value.length
+                && index2 >= 0 && index2 < target.value.length
             ) {
-                for (const entry of current.values()) {
-                    entry.activeIndices = [];
-                }
-                const temp = target.values[index1]!;
-                target.values[index1] = target.values[index2]!;
-                target.values[index2] = temp;
-                target.activeIndices = [index1, index2];
+                clearHighlights(current);
+                const temp = target.value[index1]!;
+                target.value[index1] = target.value[index2]!;
+                target.value[index2] = temp;
+                target.activePaths = [[index1], [index2]];
 
+                const swapTrace = trace as YTracerArraySwap;
+                const extraVars = new Set<string>([
+                    ...(swapTrace.index_vars1 ?? []),
+                    ...(swapTrace.index_vars2 ?? []),
+                ]);
+                for (const v of extraVars) {
+                    const entry = current.get(v);
+                    if (entry) entry.activePaths = [[]];
+                }
+
+                command = {
+                    ...raw,
+                    highlights: cloneHighlights(current),
+                };
                 reverseCommand = {
                     kind: "swapArray",
-                    name: rawCommand.name,
-                    index1,
-                    index2,
+                    name: raw.name,
+                    index1: index2,
+                    index2: index1,
+                    useTempBox: true,
                     highlights: prevHighlights,
                 };
             } else {
-                command = { kind: "none" };
+                continue;
             }
         }
 
         snapshots.push({
-            stepIndex: i,
+            stepIndex: snapshots.length,
             line: trace.line,
+            span: trace.span ? { ...trace.span } : undefined,
             command,
             reverseCommand,
-            arrays: cloneArraySnapshots(current),
+            vars: cloneVarSnapshots(current),
         });
     }
 

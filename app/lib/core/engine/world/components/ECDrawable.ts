@@ -18,7 +18,8 @@ export class ECRectangle implements EntityComponent {
     constructor(
         public width: number,
         public height: number,
-        public drawStyle: ECDrawableStyle = ECDrawableStyle.Fill
+        public drawStyle: ECDrawableStyle = ECDrawableStyle.Fill,
+        public radius: number = 0,
     ) {
     }
 }

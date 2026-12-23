@@ -1,11 +1,11 @@
-import type { VisualArraySnapshot } from "../engine/visualizer";
+import type { VisualMemoryVar } from "../engine/visualizer";
 import { buildVisualSnapshots, type VisualCommand, type VisualSceneSnapshot } from "../engine/visualizerAdapter";
-import type { YTracer } from "../yasl/tracer/YTracers";
+import type { TraceSpan, YTracer } from "../yasl/tracer/YTracers";
 
 export interface PlaybackSink {
     resetScene(): void;
     applyCommand(command: VisualCommand): void;
-    applySnapshot(arrays: VisualArraySnapshot[]): void;
+    applySnapshot(vars: VisualMemoryVar[]): void;
 }
 
 export interface PlaybackState {
@@ -14,6 +14,7 @@ export interface PlaybackState {
     isPlaying: boolean;
     speed: number;
     activeLine: number | null;
+    activeSpan: TraceSpan | null;
     hasVisuals: boolean;
 }
 
@@ -49,7 +50,8 @@ export class PlaybackController {
             isPlaying: this.isPlaying,
             speed: this.speed,
             activeLine: snapshot ? snapshot.line : null,
-            hasVisuals: snapshot ? snapshot.arrays.length > 0 : false,
+            activeSpan: snapshot?.span ?? null,
+            hasVisuals: snapshot ? snapshot.vars.length > 0 : false,
         };
     }
 
@@ -201,7 +203,7 @@ export class PlaybackController {
             this.sink.resetScene();
             return;
         }
-        this.sink.applySnapshot(snapshot.arrays);
+        this.sink.applySnapshot(snapshot.vars);
     }
 
     private getIntervalMs(): number {

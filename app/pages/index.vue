@@ -137,6 +137,7 @@ function onSeek(next: number) {
                     <EditorPanel
                         :code="code"
                         :active-line="playback.activeLine.value"
+                        :active-span="playback.activeSpan.value"
                         :tab-size="settingsStore.settings.value.editor.tabSize"
                         :use-soft-tabs="settingsStore.settings.value.editor.useSoftTabs"
                         :mono-font="settingsStore.settings.value.editor.monoFont"

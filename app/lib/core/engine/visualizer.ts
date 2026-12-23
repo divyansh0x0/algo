@@ -1,176 +1,125 @@
+import { Easings, Vector2D } from "./utils";
 import {
     DEFAULT_CANVAS_FONT_FAMILY,
     ECAxisAlignedBoundingBox,
     ECBackgroundColor,
+    ECBezierArrow,
     ECBorderColor,
+    ECClipRect,
+    ECCounterSlide,
     ECDrawableStyle,
+    ECGhostFlight,
+    ECMoveTo,
+    ECOpacity,
+    ECOpacityTransition,
     ECPosition,
     ECRectangle,
-    ECStackLayout,
-    ECStackLayoutDirection,
     ECText,
     ECTextColor,
+    ECZOrder,
+    buildCounterSlideValues,
 } from "./world/components";
 import type { Entity } from "./world/Entity";
 import { ERCamera, ERMouse } from "./world/resources";
-import { ESCamera, ESMoveTo, ESStackLayout, KinematicsSystem, ESRender, TransitionSystem } from "./world/systems";
+import {
+    ESCamera,
+    ESCounterSlide,
+    ESGhostFlight,
+    ESMoveTo,
+    ESOpacityTransition,
+    ESRender,
+    ESStackLayout,
+    KinematicsSystem,
+    TransitionSystem,
+} from "./world/systems";
 import type { World } from "./world/World";
 
 export type VisualValueType = null | boolean | string | number | VisualValueType[];
 
-export interface VisualArraySnapshot {
+export interface ValueTarget {
     name: string;
-    values: VisualValueType[];
-    activeIndices: number[];
+    path?: number[];
+}
+
+export interface VisualMemoryVar {
+    name: string;
+    value: VisualValueType;
+    isScalar: boolean;
+    scopeDepth: number;
+    activePaths: number[][];
 }
 
 export interface ArrayHighlightState {
     name: string;
-    activeIndices: number[];
+    paths?: number[][];
+    activeIndices?: number[];
 }
 
-const CELL_SIZE = 100;
+export interface IndexLinkSpec {
+    arrayName: string;
+    index: number;
+    indexVar?: string;
+    indexVars?: string[];
+    indexExpr?: string;
+}
+
+const CELL_SIZE = 72;
 const CELL_SPACING = 10;
-const INDEX_OFFSET_Y = CELL_SIZE / 2 + 18;
+const INDEX_BAND = 18;
+const CONTAINER_PAD = 12;
+const NESTED_PAD = 8;
+const LABEL_BAND = 22;
+const CONTAINER_RADIUS = 0;
+const CELL_RADIUS = 0;
+const MEMORY_GAP_X = 24;
+const MEMORY_GAP_Y = 26;
+const MAX_ROW_WIDTH = 760;
 
-interface VObject {
-    spawn(): void;
-    kill(): void;
+interface BoxEntityRef {
+    entity: Entity;
+    localX: number;
+    localY: number;
 }
 
-class VArray implements VObject {
-    private layout?: Entity;
-    private children: Entity[] = [];
-    private itemEntities: Entity[] = [];
-    private indexEntities: Entity[] = [];
-    private activeIndices: number[] = [];
-    private stackLayout?: ECStackLayout;
+interface BuiltNode {
+    width: number;
+    height: number;
+    entities: BoxEntityRef[];
+    cells: Map<string, BoxEntityRef>;
+    indexLabels: BoxEntityRef[];
+}
 
-    constructor(
-        private internalArr: VisualValueType[],
-        private world: World,
-        private name = "unknown",
-        private initialActiveIndices: number[] = [],
-        private showIndices = true,
-    ) {
-    }
+interface VMemoryBox {
+    name: string;
+    label: string;
+    value: VisualValueType;
+    isScalar: boolean;
+    scopeDepth: number;
+    isTemp: boolean;
+    width: number;
+    height: number;
+    worldX: number;
+    worldY: number;
+    isNew: boolean;
+    containerEntity: Entity;
+    entities: BoxEntityRef[];
+    cellMap: Map<string, Entity>;
+    indexEntities: Entity[];
+    activeKeys: Set<string>;
+}
 
-    spawn(): void {
-        this.stackLayout = new ECStackLayout(this.name, ECStackLayoutDirection.Horizontal, CELL_SPACING);
-        this.layout = this.world.createEntity();
-        this.world.addComponent(this.layout, new ECPosition(0, 0))
-            .addComponent(this.layout, this.stackLayout);
+function formatCellValue(value: VisualValueType): string {
+    if (value === null || value === undefined) return "null";
+    if (Array.isArray(value)) return `[${value.map(formatCellValue).join(", ")}]`;
+    return String(value);
+}
 
-        const totalWidth = this.internalArr.length * CELL_SIZE + Math.max(0, this.internalArr.length - 1) * CELL_SPACING;
-        let slotX = -totalWidth / 2 + CELL_SIZE / 2;
+function pathKey(path: number[]): string {
+    return path.length === 0 ? "" : path.join(".");
+}
 
-        for (let i = 0; i < this.internalArr.length; i++) {
-            const el = this.internalArr[i];
-            const elEntity = this.world.createEntity();
-            this.world.addComponent(elEntity, new ECPosition(slotX, 0))
-                .addComponent(elEntity, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke))
-                .addComponent(elEntity, new ECBackgroundColor(undefined, "surface"))
-                .addComponent(elEntity, new ECBorderColor(undefined, "border"))
-                .addComponent(elEntity, ECAxisAlignedBoundingBox.fromRectangle(CELL_SIZE, CELL_SIZE))
-                .addComponent(elEntity, new ECText(el === null || el === undefined ? "null" : String(el), 20, DEFAULT_CANVAS_FONT_FAMILY))
-                .addComponent(elEntity, new ECTextColor(undefined, "textPrimary"));
-
-            this.stackLayout.add(elEntity);
-            this.itemEntities.push(elEntity);
-            this.children.push(elEntity);
-
-            if (this.showIndices) {
-                this.spawnIndexEntity(slotX, i);
-            }
-
-            slotX += CELL_SIZE + CELL_SPACING;
-        }
-
-        this.setActiveIndices(this.initialActiveIndices);
-    }
-
-    setShowIndices(show: boolean): void {
-        if (this.showIndices === show) return;
-        this.showIndices = show;
-        if (!show) {
-            if (this.indexEntities.length > 0) {
-                this.world.deleteEntities(...this.indexEntities);
-                this.children = this.children.filter((e) => !this.indexEntities.includes(e));
-                this.indexEntities = [];
-            }
-            return;
-        }
-        const totalWidth = this.internalArr.length * CELL_SIZE + Math.max(0, this.internalArr.length - 1) * CELL_SPACING;
-        let slotX = -totalWidth / 2 + CELL_SIZE / 2;
-        for (let i = 0; i < this.internalArr.length; i++) {
-            this.spawnIndexEntity(slotX, i);
-            slotX += CELL_SIZE + CELL_SPACING;
-        }
-    }
-
-    private spawnIndexEntity(slotX: number, index: number): void {
-        const indexEntity = this.world.createEntity();
-        this.world.addComponent(indexEntity, new ECPosition(slotX, INDEX_OFFSET_Y))
-            .addComponent(indexEntity, new ECText(String(index), 12, DEFAULT_CANVAS_FONT_FAMILY))
-            .addComponent(indexEntity, new ECTextColor(undefined, "textSecondary"));
-        this.indexEntities.push(indexEntity);
-        this.children.push(indexEntity);
-    }
-
-    kill(): void {
-        if (this.layout !== undefined) this.world.deleteEntity(this.layout);
-        if (this.children.length > 0) this.world.deleteEntities(...this.children);
-        this.children = [];
-        this.itemEntities = [];
-        this.indexEntities = [];
-        this.activeIndices = [];
-    }
-
-    swap(index1: number, index2: number, highlightIndices?: number[]): void {
-        this.clearHighlights();
-        this.stackLayout?.swap(index1, index2);
-
-        const entityA = this.itemEntities[index1];
-        const entityB = this.itemEntities[index2];
-        if (entityA !== undefined && entityB !== undefined) {
-            this.itemEntities[index1] = entityB;
-            this.itemEntities[index2] = entityA;
-            if (highlightIndices !== undefined) {
-                this.setActiveIndices(highlightIndices);
-            } else {
-                this.setActiveIndices([index1, index2]);
-            }
-        }
-    }
-
-    setActiveIndices(indices: number[]): void {
-        this.clearHighlights();
-        for (const idx of indices) {
-            const entity = this.itemEntities[idx];
-            if (entity !== undefined) {
-                this.setHighlighted(entity, true);
-                this.activeIndices.push(idx);
-            }
-        }
-    }
-
-    clearHighlights(): void {
-        for (const idx of this.activeIndices) {
-            const entity = this.itemEntities[idx];
-            if (entity !== undefined) {
-                this.setHighlighted(entity, false);
-            }
-        }
-        this.activeIndices = [];
-    }
-
-    private setHighlighted(entity: Entity, active: boolean): void {
-        const border = this.world.getComponent(entity, ECBorderColor);
-        const textColor = this.world.getComponent(entity, ECTextColor);
-
-        if (border) border.themeKey = active ? "primary" : "border";
-        if (textColor) textColor.themeKey = active ? "primary" : "textPrimary";
-    }
+function cloneValue(value: VisualValueType): VisualValueType {
+    return Array.isArray(value) ? value.map(cloneValue) : value;
 }
 
 export class Visualizer {
@@ -178,7 +127,10 @@ export class Visualizer {
     private renderSystem?: ESRender;
     private showArrayIndices = true;
     private showDebugHud = false;
-    private vobjects = new Map<string, VObject>();
+    private boxes = new Map<string, VMemoryBox>();
+    private boxOrder: string[] = [];
+    private tempEntities: Entity[] = [];
+    private tempBoxNames: string[] = [];
 
     setScene(world: World, ctx: CanvasRenderingContext2D): void {
         this.world = world;
@@ -189,6 +141,9 @@ export class Visualizer {
         world.addSystem(new TransitionSystem());
         world.addSystem(new ESStackLayout());
         world.addSystem(new ESMoveTo());
+        world.addSystem(new ESOpacityTransition());
+        world.addSystem(new ESCounterSlide());
+        world.addSystem(new ESGhostFlight());
         world.addSystem(new ESCamera());
 
         world.addResource(new ERCamera(ctx));
@@ -196,12 +151,21 @@ export class Visualizer {
     }
 
     setShowArrayIndices(show: boolean): void {
+        if (this.showArrayIndices === show) return;
         this.showArrayIndices = show;
-        for (const obj of this.vobjects.values()) {
-            if (obj instanceof VArray) {
-                obj.setShowIndices(show);
-            }
+        const snapshots: VisualMemoryVar[] = [];
+        for (const name of this.boxOrder) {
+            const box = this.boxes.get(name);
+            if (!box || box.isTemp) continue;
+            snapshots.push({
+                name: box.name,
+                value: cloneValue(box.value),
+                isScalar: box.isScalar,
+                scopeDepth: box.scopeDepth,
+                activePaths: Array.from(box.activeKeys).map(k => (k === "" ? [] : k.split(".").map(Number))),
+            });
         }
+        this.applySnapshot(snapshots);
     }
 
     setShowDebugHud(show: boolean): void {
@@ -209,62 +173,688 @@ export class Visualizer {
         this.renderSystem?.setOptions({ showDebugHud: show });
     }
 
-    addArray(name: string, values: VisualValueType[], activeIndices: number[] = []): void {
-        if (!this.world) {
-            return;
+    setVariable(
+        name: string,
+        value: VisualValueType,
+        isScalar: boolean,
+        scopeDepth = 0,
+        activePaths: number[][] = [],
+        options?: { isTemp?: boolean; animate?: boolean; label?: string },
+    ): void {
+        if (!this.world) return;
+        const existing = this.boxes.get(name);
+        const prevX = existing?.worldX;
+        const prevY = existing?.worldY;
+        const hadExisting = existing !== undefined;
+        if (existing) {
+            this.destroyBox(existing, false);
+            this.boxes.delete(name);
+        } else {
+            this.boxOrder.push(name);
         }
-        const vArrObj = new VArray(values, this.world, name, activeIndices, this.showArrayIndices);
-        this.insertObj(name, vArrObj);
+
+        const box = this.buildVariableBox(
+            name,
+            options?.label ?? name,
+            cloneValue(value),
+            isScalar,
+            scopeDepth,
+            options?.isTemp ?? false,
+        );
+        box.isNew = !hadExisting;
+        this.boxes.set(name, box);
+
+        if (prevX !== undefined && prevY !== undefined) {
+            this.placeBoxAt(box, prevX, prevY, false);
+        }
+
+        const shouldAnimateLayout = options?.animate ?? true;
+        this.layoutMemorySpace(shouldAnimateLayout);
+
+        if (!hadExisting && shouldAnimateLayout) {
+            this.fadeBoxIn(box, 220);
+        }
+
+        this.applyBoxHighlights(box, activePaths);
+    }
+
+    addArray(name: string, values: VisualValueType[], activeIndices: number[] = []): void {
+        this.setVariable(
+            name,
+            values,
+            false,
+            0,
+            activeIndices.map(i => [i]),
+        );
+    }
+
+    removeVariable(name: string, animate = true): void {
+        const existing = this.boxes.get(name);
+        if (!existing) return;
+        this.destroyBox(existing, animate);
+        this.boxes.delete(name);
+        this.boxOrder = this.boxOrder.filter(item => item !== name);
+        this.layoutMemorySpace(animate);
     }
 
     removeArray(name: string): void {
-        const existing = this.vobjects.get(name);
-        if (!existing) return;
-        existing.kill();
-        this.vobjects.delete(name);
+        this.removeVariable(name);
     }
 
-    applySnapshot(arrays: VisualArraySnapshot[]): void {
-        this.resetScene();
-        for (const arr of arrays) {
-            this.addArray(arr.name, arr.values, arr.activeIndices);
+    clearTransientDecorations(animate = true): void {
+        if (!this.world) return;
+        if (this.tempEntities.length > 0) {
+            if (animate) {
+                for (const entity of this.tempEntities) {
+                    this.fadeEntityOut(entity, 160);
+                }
+            } else {
+                this.world.deleteEntities(...this.tempEntities);
+            }
+            this.tempEntities = [];
+        }
+        if (this.tempBoxNames.length > 0) {
+            for (const name of this.tempBoxNames) {
+                const box = this.boxes.get(name);
+                if (box) {
+                    this.destroyBox(box, animate);
+                    this.boxes.delete(name);
+                }
+                this.boxOrder = this.boxOrder.filter(item => item !== name);
+            }
+            this.tempBoxNames = [];
+            this.layoutMemorySpace(animate);
         }
     }
 
     setHighlights(highlights: ArrayHighlightState[]): void {
-        const map = new Map<string, number[]>();
-        for (const entry of highlights) {
-            map.set(entry.name, entry.activeIndices);
+        for (const box of this.boxes.values()) {
+            this.clearBoxHighlights(box);
         }
-        for (const [name, obj] of this.vobjects.entries()) {
-            if (obj instanceof VArray) {
-                obj.setActiveIndices(map.get(name) ?? []);
+        for (const entry of highlights) {
+            const box = this.boxes.get(entry.name);
+            if (!box) continue;
+            const paths = entry.paths ?? (entry.activeIndices ? entry.activeIndices.map(i => [i]) : []);
+            this.applyBoxHighlights(box, paths);
+        }
+    }
+
+    animateCounterSlide(name: string, fromValue: number, toValue: number): void {
+        if (!this.world) return;
+        let box = this.boxes.get(name);
+        if (!box) {
+            this.setVariable(name, toValue, true, 0, [[]]);
+            box = this.boxes.get(name);
+            if (!box) return;
+        }
+        box.value = toValue;
+        const cell = box.cellMap.get("");
+        if (!cell) return;
+
+        const direction: "increase" | "decrease" = toValue >= fromValue ? "increase" : "decrease";
+        const values = buildCounterSlideValues(fromValue, toValue, 10);
+        const textComp = this.world.getComponent(cell, ECText);
+        if (textComp) {
+            textComp.text = String(toValue);
+        }
+        this.world.addComponent(cell, new ECClipRect(CELL_SIZE - 4, CELL_SIZE - 4, CELL_RADIUS));
+        this.world.addComponent(cell, new ECCounterSlide(values, direction, CELL_SIZE));
+        this.applyBoxHighlights(box, [[]]);
+    }
+
+    animateCopy(
+        from: ValueTarget,
+        to: ValueTarget,
+        value: VisualValueType,
+        options?: { durationMs?: number; delayMs?: number; writeDestination?: boolean; restoreDestinationValue?: VisualValueType },
+    ): void {
+        if (!this.world) return;
+        const fromEntity = this.resolveTargetEntity(from);
+        const toEntity = this.resolveTargetEntity(to);
+        const shouldWriteDest = options?.writeDestination ?? true;
+
+        if (shouldWriteDest) {
+            this.updateTargetValue(to, value);
+        } else if (options?.restoreDestinationValue !== undefined) {
+            this.updateTargetValue(from, options.restoreDestinationValue);
+            const fromText = this.world.getComponent(fromEntity ?? ({ id: -1, index: -1 }), ECText);
+            if (fromText) {
+                fromText.text = formatCellValue(options.restoreDestinationValue);
             }
+        }
+
+        if (!fromEntity || !toEntity) return;
+        const fromPos = this.world.getComponent(fromEntity, ECPosition);
+        const toPos = this.world.getComponent(toEntity, ECPosition);
+        if (!fromPos || !toPos) return;
+
+        const ghost = this.world.createEntity();
+        const start = new Vector2D(fromPos.x, fromPos.y);
+        const end = new Vector2D(toPos.x, toPos.y);
+        const durationMs = options?.durationMs ?? 280;
+        const delayMs = options?.delayMs ?? 0;
+
+        this.world.addComponent(ghost, new ECPosition(start.x, start.y))
+            .addComponent(ghost, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke, CELL_RADIUS))
+            .addComponent(ghost, new ECBackgroundColor(undefined, "surface"))
+            .addComponent(ghost, new ECBorderColor(undefined, "primary"))
+            .addComponent(ghost, new ECZOrder(200))
+            .addComponent(ghost, new ECText(formatCellValue(value), 18, DEFAULT_CANVAS_FONT_FAMILY))
+            .addComponent(ghost, new ECTextColor(undefined, "primary"))
+            .addComponent(ghost, new ECOpacity(delayMs > 0 ? 0 : 1))
+            .addComponent(ghost, new ECMoveTo(start, end, durationMs, Easings.easeInOutCubic, delayMs))
+            .addComponent(ghost, new ECGhostFlight(() => {
+                if (!shouldWriteDest) return;
+                const destText = this.world?.getComponent(toEntity, ECText);
+                if (destText) {
+                    destText.text = formatCellValue(value);
+                }
+            }));
+
+        if (delayMs > 0) {
+            this.world.addComponent(ghost, new ECOpacityTransition(0, 1, 70, delayMs));
+        }
+    }
+
+    swapArrayElements(
+        name: string,
+        index1: number,
+        index2: number,
+        highlightIndices?: number[],
+        options?: { useTempBox?: boolean },
+    ): void {
+        if (!this.world) return;
+        const box = this.boxes.get(name);
+        if (!box || !Array.isArray(box.value)) return;
+        if (index1 < 0 || index1 >= box.value.length || index2 < 0 || index2 >= box.value.length) return;
+
+        const val1 = cloneValue(box.value[index1]!);
+        const val2 = cloneValue(box.value[index2]!);
+
+        if (options?.useTempBox) {
+            this.clearTransientDecorations(false);
+            const tmpKey = "__swap_tmp";
+            this.setVariable(tmpKey, val1, true, box.scopeDepth + 1, [[]], {
+                isTemp: true,
+                animate: true,
+                label: "tmp",
+            });
+            this.tempBoxNames.push(tmpKey);
+
+            // Step 1: arr[index1] -> tmp
+            this.animateCopy({ name, path: [index1] }, { name: tmpKey, path: [] }, val1, {
+                delayMs: 0,
+                durationMs: 260,
+            });
+            // Step 2: arr[index2] -> arr[index1]
+            this.animateCopy({ name, path: [index2] }, { name, path: [index1] }, val2, {
+                delayMs: 280,
+                durationMs: 260,
+            });
+            // Step 3: tmp -> arr[index2]
+            this.animateCopy({ name: tmpKey, path: [] }, { name, path: [index2] }, val1, {
+                delayMs: 560,
+                durationMs: 260,
+            });
+
+            // Update logical model immediately so snapshots and subsequent steps stay exact.
+            box.value[index1] = val2;
+            box.value[index2] = val1;
+        } else {
+            box.value[index1] = val2;
+            box.value[index2] = val1;
+            const c1 = box.cellMap.get(String(index1));
+            const c2 = box.cellMap.get(String(index2));
+            if (c1 && c2) {
+                const p1 = this.world.getComponent(c1, ECPosition);
+                const p2 = this.world.getComponent(c2, ECPosition);
+                const t1 = this.world.getComponent(c1, ECText);
+                const t2 = this.world.getComponent(c2, ECText);
+                if (p1 && p2) {
+                    const pos1 = p1.copy();
+                    const pos2 = p2.copy();
+                    this.world.addComponent(c1, new ECMoveTo(pos1, pos2, 260, Easings.easeInOutCubic));
+                    this.world.addComponent(c2, new ECMoveTo(pos2, pos1, 260, Easings.easeInOutCubic));
+                }
+                if (t1) t1.text = formatCellValue(val2);
+                if (t2) t2.text = formatCellValue(val1);
+                box.cellMap.set(String(index1), c2);
+                box.cellMap.set(String(index2), c1);
+            }
+        }
+
+        const nextHighlights = highlightIndices ?? [index1, index2];
+        this.applyBoxHighlights(box, nextHighlights.map(i => [i]));
+    }
+
+    showIndexLinks(link: IndexLinkSpec): void {
+        if (!this.world) return;
+        this.clearTransientDecorations(false);
+
+        const arrBox = this.boxes.get(link.arrayName);
+        if (!arrBox) return;
+        const targetCell = arrBox.cellMap.get(String(link.index));
+        if (!targetCell) return;
+
+        // Simple variable index: draw one Bezier arrow straight from the variable box to the slot.
+        if (link.indexVar && (!link.indexExpr || link.indexExpr === link.indexVar)) {
+            const varBox = this.boxes.get(link.indexVar);
+            const varCell = varBox?.cellMap.get("") ?? varBox?.containerEntity;
+            if (varCell) {
+                this.spawnArrow(varCell, targetCell);
+            }
+            return;
+        }
+
+        // Computed index expression (e.g. `j + 1`): spawn a temporary box and chain arrows through it.
+        if (link.indexExpr) {
+            const exprKey = `__expr_${link.indexExpr}`;
+            this.setVariable(exprKey, link.index, true, 99, [[]], {
+                isTemp: true,
+                animate: true,
+                label: link.indexExpr,
+            });
+            this.tempBoxNames.push(exprKey);
+            const exprBox = this.boxes.get(exprKey);
+            const exprCell = exprBox?.cellMap.get("") ?? exprBox?.containerEntity;
+            if (!exprCell) return;
+
+            const srcNames = link.indexVars ?? [];
+            for (const srcName of srcNames) {
+                const srcBox = this.boxes.get(srcName);
+                const srcCell = srcBox?.cellMap.get("") ?? srcBox?.containerEntity;
+                if (srcCell) {
+                    this.spawnArrow(srcCell, exprCell);
+                }
+            }
+            this.spawnArrow(exprCell, targetCell);
+        }
+    }
+
+    applySnapshot(vars: VisualMemoryVar[]): void {
+        this.resetScene();
+        for (const v of vars) {
+            this.setVariable(v.name, v.value, v.isScalar, v.scopeDepth, v.activePaths, { animate: false });
         }
     }
 
     resetScene(): void {
-        for (const value of this.vobjects.values()) {
-            value.kill();
+        this.clearTransientDecorations(false);
+        for (const box of this.boxes.values()) {
+            this.destroyBox(box, false);
         }
-        this.vobjects.clear();
+        this.boxes.clear();
+        this.boxOrder = [];
         this.world?.clearAllEntities();
     }
 
-    swapArrayElements(name: string, index1: number, index2: number, highlightIndices?: number[]): void {
-        const varr = this.vobjects.get(name);
-        if (!varr) return;
+    getVariableNames(): string[] {
+        return this.boxOrder.map(key => this.boxes.get(key)?.label ?? key);
+    }
 
-        if (varr instanceof VArray) {
-            varr.swap(index1, index2, highlightIndices);
+    getVariableBounds(name: string): { x: number; y: number; width: number; height: number } | null {
+        const box = this.boxes.get(name);
+        if (!box) return null;
+        return { x: box.worldX, y: box.worldY, width: box.width, height: box.height };
+    }
+
+    private spawnArrow(fromEntity: Entity, toEntity: Entity): void {
+        if (!this.world) return;
+        const arrowEntity = this.world.createEntity();
+        this.world.addComponent(arrowEntity, new ECBezierArrow(fromEntity, toEntity, "primary", 1.5))
+            .addComponent(arrowEntity, new ECZOrder(180))
+            .addComponent(arrowEntity, new ECOpacity(0))
+            .addComponent(arrowEntity, new ECOpacityTransition(0, 1, 180));
+        this.tempEntities.push(arrowEntity);
+    }
+
+    private resolveTargetEntity(target: ValueTarget): Entity | undefined {
+        const box = this.boxes.get(target.name);
+        if (!box) return undefined;
+        const key = pathKey(target.path ?? []);
+        return box.cellMap.get(key) ?? box.cellMap.get("") ?? box.containerEntity;
+    }
+
+    private updateTargetValue(target: ValueTarget, value: VisualValueType): void {
+        const box = this.boxes.get(target.name);
+        if (!box) return;
+        const path = target.path ?? [];
+        if (path.length === 0) {
+            box.value = cloneValue(value);
+            return;
+        }
+        let cursor: VisualValueType = box.value;
+        for (let i = 0; i < path.length - 1; i++) {
+            if (!Array.isArray(cursor)) return;
+            cursor = cursor[path[i]!]!;
+        }
+        if (Array.isArray(cursor)) {
+            cursor[path[path.length - 1]!] = cloneValue(value);
         }
     }
 
-    private insertObj(name: string, obj: VObject): void {
-        if (this.vobjects.has(name)) {
-            this.vobjects.get(name)?.kill();
+    private buildVariableBox(
+        name: string,
+        label: string,
+        value: VisualValueType,
+        isScalar: boolean,
+        scopeDepth: number,
+        isTemp: boolean,
+    ): VMemoryBox {
+        const world = this.world!;
+        const inner = this.buildRecursiveNode(value, 0, [], !isScalar);
+        const contentW = Math.max(CELL_SIZE, inner.width);
+        const contentH = Math.max(CELL_SIZE, inner.height);
+        const width = contentW + CONTAINER_PAD * 2;
+        const height = contentH + CONTAINER_PAD * 2 + LABEL_BAND;
+
+        const containerEntity = world.createEntity();
+        world.addComponent(containerEntity, new ECPosition(0, 0))
+            .addComponent(containerEntity, new ECRectangle(width, height, ECDrawableStyle.FillAndStroke, CONTAINER_RADIUS))
+            .addComponent(containerEntity, new ECBackgroundColor(undefined, "surface"))
+            .addComponent(containerEntity, new ECBorderColor(undefined, isTemp ? "primary" : "border"))
+            .addComponent(containerEntity, ECAxisAlignedBoundingBox.fromRectangle(width, height))
+            .addComponent(containerEntity, new ECZOrder(isTemp ? 12 : 0));
+
+        const labelEntity = world.createEntity();
+        world.addComponent(labelEntity, new ECPosition(0, 0))
+            .addComponent(
+                labelEntity,
+                new ECText(label, 12, DEFAULT_CANVAS_FONT_FAMILY, -width * 0.5 + CONTAINER_PAD, -height * 0.5 + 14, "left"),
+            )
+            .addComponent(labelEntity, new ECTextColor(undefined, isTemp ? "primary" : "textSecondary"))
+            .addComponent(labelEntity, new ECZOrder(110));
+
+        const offsetY = LABEL_BAND * 0.5;
+        const entities: BoxEntityRef[] = [
+            { entity: containerEntity, localX: 0, localY: 0 },
+            { entity: labelEntity, localX: 0, localY: 0 },
+        ];
+        const cellMap = new Map<string, Entity>();
+        for (const [key, ref] of inner.cells.entries()) {
+            cellMap.set(key, ref.entity);
         }
-        this.vobjects.set(name, obj);
-        obj.spawn();
+        for (const ref of inner.entities) {
+            entities.push({ entity: ref.entity, localX: ref.localX, localY: ref.localY + offsetY });
+        }
+
+        return {
+            name,
+            label,
+            value,
+            isScalar,
+            scopeDepth,
+            isTemp,
+            width,
+            height,
+            worldX: 0,
+            worldY: 0,
+            isNew: true,
+            containerEntity,
+            entities,
+            cellMap,
+            indexEntities: inner.indexLabels.map(r => r.entity),
+            activeKeys: new Set<string>(),
+        };
+    }
+
+    private buildRecursiveNode(
+        value: VisualValueType,
+        depth: number,
+        path: number[],
+        showIndexForChildren: boolean,
+    ): BuiltNode {
+        const world = this.world!;
+
+        if (!Array.isArray(value)) {
+            const cellEntity = world.createEntity();
+            world.addComponent(cellEntity, new ECPosition(0, 0))
+                .addComponent(cellEntity, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke, CELL_RADIUS))
+                .addComponent(cellEntity, new ECBackgroundColor(undefined, "surface"))
+                .addComponent(cellEntity, new ECBorderColor(undefined, "border"))
+                .addComponent(cellEntity, ECAxisAlignedBoundingBox.fromRectangle(CELL_SIZE, CELL_SIZE))
+                .addComponent(cellEntity, new ECText(formatCellValue(value), 18, DEFAULT_CANVAS_FONT_FAMILY))
+                .addComponent(cellEntity, new ECTextColor(undefined, "textPrimary"))
+                .addComponent(cellEntity, new ECZOrder(100));
+
+            const ref: BoxEntityRef = { entity: cellEntity, localX: 0, localY: 0 };
+            const cells = new Map<string, BoxEntityRef>([[pathKey(path), ref]]);
+            return {
+                width: CELL_SIZE,
+                height: CELL_SIZE,
+                entities: [ref],
+                cells,
+                indexLabels: [],
+            };
+        }
+
+        // Empty array draws one subtle placeholder slot.
+        if (value.length === 0) {
+            const emptyEntity = world.createEntity();
+            world.addComponent(emptyEntity, new ECPosition(0, 0))
+                .addComponent(emptyEntity, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke, CELL_RADIUS))
+                .addComponent(emptyEntity, new ECBackgroundColor(undefined, "surface"))
+                .addComponent(emptyEntity, new ECBorderColor(undefined, "border"))
+                .addComponent(emptyEntity, ECAxisAlignedBoundingBox.fromRectangle(CELL_SIZE, CELL_SIZE))
+                .addComponent(emptyEntity, new ECText("[]", 14, DEFAULT_CANVAS_FONT_FAMILY))
+                .addComponent(emptyEntity, new ECTextColor(undefined, "textSecondary"))
+                .addComponent(emptyEntity, new ECZOrder(100));
+
+            const ref: BoxEntityRef = { entity: emptyEntity, localX: 0, localY: 0 };
+            return {
+                width: CELL_SIZE,
+                height: CELL_SIZE,
+                entities: [ref],
+                cells: new Map([[pathKey(path), ref]]),
+                indexLabels: [],
+            };
+        }
+
+        // Depth 0 is Horizontal; depth 1 is Vertical; depth 2 is Horizontal...
+        const isHorizontal = depth % 2 === 0;
+        const children: BuiltNode[] = [];
+        for (let i = 0; i < value.length; i++) {
+            children.push(this.buildRecursiveNode(value[i]!, depth + 1, [...path, i], true));
+        }
+
+        const extraIndexBand = showIndexForChildren && this.showArrayIndices ? INDEX_BAND : 0;
+        let totalSpan = 0;
+        let maxCross = 0;
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i]!;
+            const span = isHorizontal ? child.width : child.height;
+            const cross = isHorizontal ? child.height : child.width;
+            totalSpan += span;
+            if (i < children.length - 1) totalSpan += CELL_SPACING;
+            if (cross > maxCross) maxCross = cross;
+        }
+
+        const innerW = isHorizontal ? totalSpan : maxCross + extraIndexBand;
+        const innerH = isHorizontal ? maxCross + extraIndexBand : totalSpan;
+        const pad = depth > 0 ? NESTED_PAD : 0;
+        const width = innerW + pad * 2;
+        const height = innerH + pad * 2;
+
+        const entities: BoxEntityRef[] = [];
+        const cells = new Map<string, BoxEntityRef>();
+        const indexLabels: BoxEntityRef[] = [];
+
+        if (depth > 0) {
+            const subFrame = world.createEntity();
+            world.addComponent(subFrame, new ECPosition(0, 0))
+                .addComponent(subFrame, new ECRectangle(width, height, ECDrawableStyle.FillAndStroke, CONTAINER_RADIUS))
+                .addComponent(subFrame, new ECBackgroundColor(undefined, "surface"))
+                .addComponent(subFrame, new ECBorderColor(undefined, "border"))
+                .addComponent(subFrame, ECAxisAlignedBoundingBox.fromRectangle(width, height))
+                .addComponent(subFrame, new ECZOrder(10 + depth));
+            entities.push({ entity: subFrame, localX: 0, localY: 0 });
+        }
+
+        let cursor = -totalSpan * 0.5;
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i]!;
+            const span = isHorizontal ? child.width : child.height;
+            const childCenterX = isHorizontal ? cursor + span * 0.5 : extraIndexBand * 0.5;
+            const childCenterY = isHorizontal ? -extraIndexBand * 0.5 : cursor + span * 0.5;
+
+            for (const ref of child.entities) {
+                entities.push({
+                    entity: ref.entity,
+                    localX: childCenterX + ref.localX,
+                    localY: childCenterY + ref.localY,
+                });
+            }
+            for (const [key, ref] of child.cells.entries()) {
+                cells.set(key, {
+                    entity: ref.entity,
+                    localX: childCenterX + ref.localX,
+                    localY: childCenterY + ref.localY,
+                });
+            }
+            for (const lbl of child.indexLabels) {
+                indexLabels.push(lbl);
+            }
+
+            if (showIndexForChildren && this.showArrayIndices) {
+                const idxEntity = world.createEntity();
+                const lx = isHorizontal ? childCenterX : -maxCross * 0.5;
+                const ly = isHorizontal ? childCenterY + child.height * 0.5 + 11 : childCenterY;
+                world.addComponent(idxEntity, new ECPosition(0, 0))
+                    .addComponent(idxEntity, new ECText(String(i), 11, DEFAULT_CANVAS_FONT_FAMILY))
+                    .addComponent(idxEntity, new ECTextColor(undefined, "textSecondary"))
+                    .addComponent(idxEntity, new ECZOrder(110));
+                const lblRef: BoxEntityRef = { entity: idxEntity, localX: lx, localY: ly };
+                entities.push(lblRef);
+                indexLabels.push(lblRef);
+            }
+
+            cursor += span + CELL_SPACING;
+        }
+
+        return { width, height, entities, cells, indexLabels };
+    }
+
+    private layoutMemorySpace(animate: boolean): void {
+        const rows: Array<{ boxes: VMemoryBox[]; width: number; height: number }> = [];
+        let currentRow: VMemoryBox[] = [];
+        let rowW = 0;
+        let rowH = 0;
+
+        for (const name of this.boxOrder) {
+            const box = this.boxes.get(name);
+            if (!box) continue;
+            const needed = currentRow.length === 0 ? box.width : rowW + MEMORY_GAP_X + box.width;
+            if (currentRow.length > 0 && needed > MAX_ROW_WIDTH) {
+                rows.push({ boxes: currentRow, width: rowW, height: rowH });
+                currentRow = [box];
+                rowW = box.width;
+                rowH = box.height;
+            } else {
+                currentRow.push(box);
+                rowW = needed;
+                rowH = Math.max(rowH, box.height);
+            }
+        }
+        if (currentRow.length > 0) {
+            rows.push({ boxes: currentRow, width: rowW, height: rowH });
+        }
+
+        let totalH = 0;
+        for (let i = 0; i < rows.length; i++) {
+            totalH += rows[i]!.height;
+            if (i < rows.length - 1) totalH += MEMORY_GAP_Y;
+        }
+
+        let cursorY = -totalH * 0.5;
+        for (const row of rows) {
+            const centerY = cursorY + row.height * 0.5;
+            let cursorX = -row.width * 0.5;
+            for (const box of row.boxes) {
+                const centerX = cursorX + box.width * 0.5;
+                this.placeBoxAt(box, centerX, centerY, animate);
+                cursorX += box.width + MEMORY_GAP_X;
+            }
+            cursorY += row.height + MEMORY_GAP_Y;
+        }
+    }
+
+    private placeBoxAt(box: VMemoryBox, centerX: number, centerY: number, animate: boolean): void {
+        if (!this.world) return;
+        const shouldMove = animate && !box.isNew;
+        box.worldX = centerX;
+        box.worldY = centerY;
+        box.isNew = false;
+
+        for (const ref of box.entities) {
+            const pos = this.world.getComponent(ref.entity, ECPosition);
+            if (!pos) continue;
+            const targetX = centerX + ref.localX;
+            const targetY = centerY + ref.localY;
+            if (shouldMove && (Math.abs(pos.x - targetX) > 0.5 || Math.abs(pos.y - targetY) > 0.5)) {
+                this.world.addComponent(
+                    ref.entity,
+                    new ECMoveTo(pos.copy(), new Vector2D(targetX, targetY), 260, Easings.easeInOutCubic),
+                );
+            } else {
+                pos.set(targetX, targetY);
+                this.world.removeComponent(ref.entity, ECMoveTo);
+            }
+        }
+    }
+
+    private fadeBoxIn(box: VMemoryBox, durationMs: number): void {
+        if (!this.world) return;
+        for (const ref of box.entities) {
+            this.world.addComponent(ref.entity, new ECOpacity(0));
+            this.world.addComponent(ref.entity, new ECOpacityTransition(0, 1, durationMs));
+        }
+    }
+
+    private fadeEntityOut(entity: Entity, durationMs: number): void {
+        if (!this.world) return;
+        const currentAlpha = this.world.getComponent(entity, ECOpacity)?.alpha ?? 1;
+        this.world.addComponent(entity, new ECOpacity(currentAlpha));
+        this.world.addComponent(entity, new ECOpacityTransition(currentAlpha, 0, durationMs, 0, true));
+    }
+
+    private applyBoxHighlights(box: VMemoryBox, paths: number[][]): void {
+        for (const path of paths) {
+            const key = pathKey(path);
+            const cell = box.cellMap.get(key) ?? (box.isScalar ? box.cellMap.get("") : undefined);
+            if (!cell) continue;
+            this.setEntityHighlighted(cell, true);
+            box.activeKeys.add(key);
+        }
+    }
+
+    private clearBoxHighlights(box: VMemoryBox): void {
+        for (const key of box.activeKeys) {
+            const cell = box.cellMap.get(key);
+            if (cell) {
+                this.setEntityHighlighted(cell, false);
+            }
+        }
+        box.activeKeys.clear();
+    }
+
+    private setEntityHighlighted(entity: Entity, active: boolean): void {
+        if (!this.world) return;
+        const border = this.world.getComponent(entity, ECBorderColor);
+        const textColor = this.world.getComponent(entity, ECTextColor);
+        if (border) border.themeKey = active ? "primary" : "border";
+        if (textColor) textColor.themeKey = active ? "primary" : "textPrimary";
+    }
+
+    private destroyBox(box: VMemoryBox, animate = false): void {
+        if (!this.world) return;
+        const list = box.entities.map(ref => ref.entity);
+        if (list.length === 0) return;
+        if (animate) {
+            for (const entity of list) {
+                this.fadeEntityOut(entity, 180);
+            }
+        } else {
+            this.world.deleteEntities(...list);
+        }
     }
 }

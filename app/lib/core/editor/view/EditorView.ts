@@ -21,6 +21,12 @@ export interface EditorDiagnostic {
     severity?: "error" | "warning";
 }
 
+export interface EditorTraceSpan {
+    line: number;
+    startCol: number;
+    endCol: number;
+}
+
 export interface SearchMatchRange {
     start: number;
     end: number;
@@ -54,6 +60,7 @@ export class EditorView {
     private fontservice: FontService;
     private readonly activeRowElement: HTMLDivElement;
     private readonly traceRowElement: HTMLDivElement;
+    private readonly traceSpanElement: HTMLDivElement;
     private readonly selectionEl: HTMLDivElement;
     private readonly searchLayerEl: HTMLDivElement;
     private readonly bracketLayerEl: HTMLDivElement;
@@ -67,6 +74,7 @@ export class EditorView {
     private readonly handleGutterMouseDownBound: (event: MouseEvent) => void;
     private lastModel: EditorModel | null = null;
     private highlightedLine: number | null = null;
+    private highlightedSpan: EditorTraceSpan | null = null;
     private diagnostics: EditorDiagnostic[] = [];
     private searchMatches: SearchMatchRange[] = [];
     private highlightActiveLine = true;
@@ -102,6 +110,7 @@ export class EditorView {
         this.gutterSpacer = document.createElement("div");
         this.activeRowElement = document.createElement("div");
         this.traceRowElement = document.createElement("div");
+        this.traceSpanElement = document.createElement("div");
         this.selectionEl = document.createElement("div");
         this.searchLayerEl = document.createElement("div");
         this.bracketLayerEl = document.createElement("div");
@@ -126,6 +135,7 @@ export class EditorView {
             this.selectionEl,
             this.bracketLayerEl,
             this.diagnosticLayerEl,
+            this.traceSpanElement,
             this.caretEl,
             this.textLayer,
             this.inputDetectorEl,
@@ -138,6 +148,8 @@ export class EditorView {
         this.activeRowElement.classList.add("yl-document-active-row-marker");
         this.traceRowElement.classList.add("yl-document-trace-row-marker");
         this.traceRowElement.style.display = "none";
+        this.traceSpanElement.classList.add("yl-document-trace-span-marker");
+        this.traceSpanElement.style.display = "none";
         this.textLayer.classList.add("yl-text-layer");
         this.selectionEl.classList.add("yl-selection-container");
         this.searchLayerEl.classList.add("yl-search-layer");
@@ -219,6 +231,18 @@ export class EditorView {
             this.syncOverlays(this.lastModel);
         } else {
             this.traceRowElement.style.display = "none";
+        }
+    }
+
+    setHighlightedSpan(span: EditorTraceSpan | null): void {
+        this.highlightedSpan = span;
+        if (span) {
+            this.highlightedLine = span.line;
+        }
+        if (this.lastModel) {
+            this.syncOverlays(this.lastModel);
+        } else {
+            this.traceSpanElement.style.display = "none";
         }
     }
 
@@ -629,6 +653,21 @@ export class EditorView {
             this.traceRowElement.style.height = `${charHeight}px`;
         } else {
             this.traceRowElement.style.display = "none";
+        }
+
+        if (
+            this.highlightedSpan
+            && this.highlightedSpan.line >= 0
+            && this.highlightedSpan.line < doc.getLineCount()
+            && this.highlightedSpan.endCol > this.highlightedSpan.startCol
+        ) {
+            this.traceSpanElement.style.display = "block";
+            this.traceSpanElement.style.top = `${charHeight * this.highlightedSpan.line - scrollTop}px`;
+            this.traceSpanElement.style.left = `${charWidth * this.highlightedSpan.startCol - scrollLeft}px`;
+            this.traceSpanElement.style.width = `${charWidth * (this.highlightedSpan.endCol - this.highlightedSpan.startCol)}px`;
+            this.traceSpanElement.style.height = `${charHeight}px`;
+        } else {
+            this.traceSpanElement.style.display = "none";
         }
 
         this.gutter.style.transform = `translateY(${-scrollTop}px)`;
