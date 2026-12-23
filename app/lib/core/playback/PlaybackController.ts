@@ -251,7 +251,7 @@ export class PlaybackController {
     private applyReverseStep(fromStepIndex: number): void {
         const snapshot = this.snapshots[fromStepIndex];
         this.currentStep = fromStepIndex - 1;
-        if (!snapshot || snapshot.command.kind === "batch") {
+        if (!snapshot || snapshot.reverseCommand.kind === "none") {
             this.applySnapshotAt(this.currentStep);
             return;
         }

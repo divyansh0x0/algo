@@ -82,21 +82,10 @@ YTreeNativeMethods.register("removeNode", (tree, args, context): YNativeValueWra
     return new YNativeValueWrapper(removed);
 });
 
-YTreeNativeMethods.register("getChildren", (tree, args, context): YNativeValueWrapper => {
+YTreeNativeMethods.register("getChildren", (tree, args): YNativeValueWrapper => {
     if (args.length !== 1) throw new Error("getChildren expects 1 argument");
     const id = toNodeId(args[0], "getChildren");
     const children = tree.getChildren(id);
-    if (children.length > 0) {
-        context.tracer.emitGraphTraverse(
-            context.identifier ?? "tree",
-            id,
-            children[0]!,
-            "children",
-            true,
-            tree.getSnapshot(),
-            context.line,
-        );
-    }
     return new YNativeValueWrapper(new YArrayObj(children.map(c => new YNativeValueWrapper(c))));
 });
 

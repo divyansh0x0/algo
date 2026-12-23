@@ -187,7 +187,7 @@ describe('visualizerAdapter memory space commands and snapshots', () => {
 
         controller.jumpTo(summaryCount - 1);
         controller.stepBack();
-        expect(sink.applySnapshot).toHaveBeenCalled();
+        expect(sink.applyCommand).toHaveBeenCalled();
 
         controller.setSkipDetailedSteps(false);
         expect(controller.getState().totalSteps).toBe(detailedCount);

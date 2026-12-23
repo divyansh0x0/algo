@@ -556,11 +556,15 @@ export class Visualizer {
             const edgeComp = this.world.getComponent(edgeEntity, ECGraphEdge);
             if (edgeComp) {
                 const fromEnt = box.nodeMap.get(fromId);
+                const startProgress = edgeComp.highlightProgress > 0 && edgeComp.highlightProgress < 1
+                    ? edgeComp.highlightProgress
+                    : 1;
                 edgeComp.highlighted = true;
-                edgeComp.highlightProgress = 1;
+                edgeComp.highlightProgress = startProgress;
                 edgeComp.highlightFromStart = fromEnt ? edgeComp.fromEntity === fromEnt : true;
                 edgeComp.operationLabel = "";
-                const durationMs = options?.durationMs ?? 360;
+                const durationMs = Math.max(120, Math.round((options?.durationMs ?? 420) * startProgress));
+                this.world.removeComponent(edgeEntity, ECGraphEdgeHighlightTransition);
                 this.world.addComponent(
                     edgeEntity,
                     new ECGraphEdgeHighlightTransition(durationMs, 0, Easings.easeInOutCubic, () => {

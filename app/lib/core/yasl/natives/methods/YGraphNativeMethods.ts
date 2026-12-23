@@ -80,21 +80,10 @@ YGraphNativeMethods.register("removeEdge", (graph, args, context): YNativeValueW
     return new YNativeValueWrapper(removed);
 });
 
-YGraphNativeMethods.register("getNeighbors", (graph, args, context): YNativeValueWrapper => {
+YGraphNativeMethods.register("getNeighbors", (graph, args): YNativeValueWrapper => {
     if (args.length !== 1) throw new Error("getNeighbors expects 1 argument");
     const id = toNodeId(args[0], "getNeighbors");
     const neighbors = graph.getNeighbors(id);
-    if (neighbors.length > 0) {
-        context.tracer.emitGraphTraverse(
-            context.identifier ?? "graph",
-            id,
-            neighbors[0]!,
-            "neighbors",
-            false,
-            graph.getSnapshot(),
-            context.line,
-        );
-    }
     return new YNativeValueWrapper(new YArrayObj(neighbors.map(n => new YNativeValueWrapper(n))));
 });
 

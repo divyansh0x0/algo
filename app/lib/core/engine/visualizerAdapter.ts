@@ -855,6 +855,20 @@ export function groupSnapshotsByStep(rawSnapshots: VisualSceneSnapshot[]): Visua
         const mergedHighlights = mergeHighlights(highlightLists);
         const description = formatDescriptions(descriptions, primary?.description ?? last.description);
 
+        const reverseCommands: VisualCommand[] = [];
+        for (let k = group.length - 1; k >= 0; k--) {
+            const snap = group[k]!;
+            if (snap.reverseCommand.kind !== "none") {
+                reverseCommands.push(snap.reverseCommand);
+            }
+        }
+
+        const reverseCommand: VisualCommand = reverseCommands.length > 0
+            ? (reverseCommands.length === 1
+                ? reverseCommands[0]!
+                : { kind: "batch", commands: reverseCommands, highlights: [] })
+            : { kind: "none", highlights: [] };
+
         grouped.push({
             stepIndex: grouped.length,
             line: first.line,
@@ -868,7 +882,7 @@ export function groupSnapshotsByStep(rawSnapshots: VisualSceneSnapshot[]): Visua
                 indexLinks,
                 highlights: mergedHighlights,
             },
-            reverseCommand: { kind: "none", highlights: [] },
+            reverseCommand,
             vars: last.vars,
         });
     }
