@@ -17,6 +17,7 @@ export interface ArrowRouteRequest {
     id: number;
     from: BoxBounds;
     to: BoxBounds;
+    label?: string;
 }
 
 export interface RoutedArrow {
@@ -26,6 +27,8 @@ export interface RoutedArrow {
     points: GridPoint[];
     endNormal: { nx: number; ny: number };
     labelPos: GridPoint;
+    labelAlign: CanvasTextAlign;
+    labelBaseline: CanvasTextBaseline;
 }
 
 interface FaceAnchor {
@@ -44,6 +47,13 @@ interface Segment {
 }
 
 export const WIRE_CLEARANCE_PX = 10;
+const LABEL_GAP_PX = 6;
+const BLOCKED_FACE_CLEARANCE = 34;
+
+export function getMinLabelLength(label?: string): number {
+    if (!label) return 0;
+    return Math.max(44, Math.ceil(label.length * 7.5 + 12));
+}
 
 function getFaces(box: BoxBounds): FaceAnchor[] {
     return [
@@ -54,9 +64,42 @@ function getFaces(box: BoxBounds): FaceAnchor[] {
     ];
 }
 
+/**
+ * Checks whether a neighboring box sits right in front of a face (for example
+ * adjacent slots inside a horizontal array separated by only 10px).
+ */
+function isFaceBlockedByNeighbor(
+    anchor: FaceAnchor,
+    ownerId: number,
+    obstacles: BoxBounds[],
+): boolean {
+    const probeDist = BLOCKED_FACE_CLEARANCE;
+    for (const obs of obstacles) {
+        if (obs.id === ownerId) continue;
+        if (anchor.nx !== 0) {
+            const overlapY = anchor.y > obs.y - obs.halfHeight - 2 && anchor.y < obs.y + obs.halfHeight + 2;
+            if (!overlapY) continue;
+            const gap = anchor.nx > 0
+                ? (obs.x - obs.halfWidth) - anchor.x
+                : anchor.x - (obs.x + obs.halfWidth);
+            if (gap >= -2 && gap < probeDist) return true;
+        } else {
+            const overlapX = anchor.x > obs.x - obs.halfWidth - 2 && anchor.x < obs.x + obs.halfWidth + 2;
+            if (!overlapX) continue;
+            const gap = anchor.ny > 0
+                ? (obs.y - obs.halfHeight) - anchor.y
+                : anchor.y - (obs.y + obs.halfHeight);
+            if (gap >= -2 && gap < probeDist) return true;
+        }
+    }
+    return false;
+}
+
 function pickFacePair(
     fromBox: BoxBounds,
     toBox: BoxBounds,
+    obstacles: BoxBounds[],
+    minLabelSpan: number,
     usedFaces: Map<number, Set<BoxFace>>,
 ): { from: FaceAnchor; to: FaceAnchor } {
     const usedFrom = usedFaces.get(fromBox.id) ?? new Set<BoxFace>();
@@ -65,25 +108,38 @@ function pickFacePair(
     const facesA = getFaces(fromBox);
     const facesB = getFaces(toBox);
 
-    const candidates: Array<{ from: FaceAnchor; to: FaceAnchor; score: number }> = [];
-    for (const a of facesA) {
-        if (usedFrom.has(a.face)) continue;
-        for (const b of facesB) {
-            if (usedTo.has(b.face)) continue;
-            const dist = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-            const opposing = a.nx === -b.nx && a.ny === -b.ny ? -12 : 0;
-            candidates.push({ from: a, to: b, score: dist + opposing });
-        }
-    }
-
-    if (candidates.length === 0) {
+    const buildCandidates = (allowUsed: boolean, allowBlocked: boolean) => {
+        const out: Array<{ from: FaceAnchor; to: FaceAnchor; score: number }> = [];
         for (const a of facesA) {
+            if (!allowUsed && usedFrom.has(a.face)) continue;
+            const aBlocked = isFaceBlockedByNeighbor(a, fromBox.id, obstacles);
+            if (!allowBlocked && aBlocked) continue;
             for (const b of facesB) {
+                if (!allowUsed && usedTo.has(b.face)) continue;
+                const bBlocked = isFaceBlockedByNeighbor(b, toBox.id, obstacles);
+                if (!allowBlocked && bBlocked) continue;
+
                 const dist = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-                candidates.push({ from: a, to: b, score: dist });
+                const opposing = a.nx === -b.nx && a.ny === -b.ny;
+                // Avoid squeezing a labeled wire into a gap shorter than the word itself.
+                const tooShortPenalty = opposing && dist < minLabelSpan ? 220 : 0;
+                const blockedPenalty = (aBlocked ? 180 : 0) + (bBlocked ? 180 : 0);
+                // Slightly prefer open facing sides when distance is big enough for the label.
+                const opposingBonus = opposing && dist >= minLabelSpan ? -16 : 0;
+
+                out.push({
+                    from: a,
+                    to: b,
+                    score: dist + tooShortPenalty + blockedPenalty + opposingBonus,
+                });
             }
         }
-    }
+        return out;
+    };
+
+    let candidates = buildCandidates(false, false);
+    if (candidates.length === 0) candidates = buildCandidates(false, true);
+    if (candidates.length === 0) candidates = buildCandidates(true, true);
 
     candidates.sort((p, q) => p.score - q.score);
     const chosen = candidates[0]!;
@@ -97,7 +153,7 @@ function pickFacePair(
 }
 
 function snapToGridOutward(anchor: FaceAnchor, step: number): { gx: number; gy: number } {
-    const pad = Math.max(step, WIRE_CLEARANCE_PX + 2);
+    const pad = Math.max(step, WIRE_CLEARANCE_PX + 4);
     const rawX = anchor.x + anchor.nx * pad;
     const rawY = anchor.y + anchor.ny * pad;
     if (anchor.nx > 0) return { gx: Math.ceil(rawX / step), gy: Math.round(rawY / step) };
@@ -106,10 +162,6 @@ function snapToGridOutward(anchor: FaceAnchor, step: number): { gx: number; gy: 
     return { gx: Math.round(rawX / step), gy: Math.floor(rawY / step) };
 }
 
-/**
- * Connects an exact box face midpoint strictly perpendicularly to an outer grid point
- * using orthogonal segments only (never diagonal).
- */
 function buildOrthogonalStub(anchor: FaceAnchor, gridWorld: GridPoint, isEnd: boolean): GridPoint[] {
     const isHoriz = anchor.nx !== 0;
     const elbow: GridPoint = isHoriz
@@ -143,9 +195,6 @@ function isPointInsideObstacle(
     return false;
 }
 
-/**
- * Computes minimum distance between two axis-aligned orthogonal segments.
- */
 export function orthogonalSegmentDistance(a: Segment, b: Segment): number {
     const aMinX = Math.min(a.x1, a.x2);
     const aMaxX = Math.max(a.x1, a.x2);
@@ -169,11 +218,8 @@ function isSegmentHoriz(s: Segment): boolean {
 function violatesClearance(candidate: Segment, existing: Segment[], clearance: number): boolean {
     const candHoriz = isSegmentHoriz(candidate);
     for (const seg of existing) {
-        const segHoriz = isSegmentHoriz(seg);
-        const dist = orthogonalSegmentDistance(candidate, seg);
-        if (candHoriz === segHoriz) {
-            // Parallel segments cannot overlap or sit within `clearance` px of each other.
-            if (dist < clearance) return true;
+        if (candHoriz === isSegmentHoriz(seg)) {
+            if (orthogonalSegmentDistance(candidate, seg) < clearance) return true;
         }
     }
     return false;
@@ -190,7 +236,6 @@ function crossesExisting(candidate: Segment, existing: Segment[]): boolean {
 
 function simplifyPolyline(raw: GridPoint[]): GridPoint[] {
     if (raw.length <= 2) return raw;
-    // Remove zero-length duplicates first.
     const dedup: GridPoint[] = [raw[0]!];
     for (let i = 1; i < raw.length; i++) {
         const prev = dedup[dedup.length - 1]!;
@@ -227,22 +272,137 @@ function toSegments(points: GridPoint[]): Segment[] {
     return segs;
 }
 
-function findLongestSegmentMidpoint(points: GridPoint[]): GridPoint {
-    if (points.length === 0) return { x: 0, y: 0 };
-    if (points.length === 1) return points[0]!;
+function measureFreeSpace(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    obstacles: BoxBounds[],
+    ignoreA: number,
+    ignoreB: number,
+): number {
+    let minDist = 120;
+    for (const obs of obstacles) {
+        if (obs.id === ignoreA || obs.id === ignoreB) continue;
+        if (dy !== 0) {
+            if (x < obs.x - obs.halfWidth - 8 || x > obs.x + obs.halfWidth + 8) continue;
+            const gap = dy > 0 ? (obs.y - obs.halfHeight) - y : y - (obs.y + obs.halfHeight);
+            if (gap >= 0 && gap < minDist) minDist = gap;
+        } else {
+            if (y < obs.y - obs.halfHeight - 8 || y > obs.y + obs.halfHeight + 8) continue;
+            const gap = dx > 0 ? (obs.x - obs.halfWidth) - x : x - (obs.x + obs.halfWidth);
+            if (gap >= 0 && gap < minDist) minDist = gap;
+        }
+    }
+    return minDist;
+}
 
-    let bestLen = -1;
-    let bestMid: GridPoint = points[0]!;
+/**
+ * Places the wire label cleanly outside the line:
+ * - U shape (both vertical legs go UP): below the base.
+ * - Downward U shape (both vertical legs go DOWN): above the base.
+ * - H / Z / straight horizontal shape: whichever side (above or below) has more free space.
+ * - Vertical segment: left or right depending on free space.
+ */
+export function computeLabelPlacement(
+    points: GridPoint[],
+    obstacles: BoxBounds[],
+    ignoreA: number,
+    ignoreB: number,
+    minLabelSpan: number,
+): { pos: GridPoint; align: CanvasTextAlign; baseline: CanvasTextBaseline } {
+    if (points.length < 2) {
+        return { pos: points[0] ?? { x: 0, y: 0 }, align: "center", baseline: "bottom" };
+    }
+
+    // Prefer the longest horizontal segment that fits the word cleanly.
+    let bestHorizIdx = -1;
+    let bestHorizLen = -1;
+    let bestAnyIdx = 0;
+    let bestAnyLen = -1;
+
     for (let i = 0; i < points.length - 1; i++) {
         const a = points[i]!;
         const b = points[i + 1]!;
         const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-        if (len > bestLen) {
-            bestLen = len;
-            bestMid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+        if (len > bestAnyLen) {
+            bestAnyLen = len;
+            bestAnyIdx = i;
+        }
+        const isHoriz = Math.abs(a.y - b.y) < 0.01;
+        if (isHoriz && len > bestHorizLen) {
+            bestHorizLen = len;
+            bestHorizIdx = i;
         }
     }
-    return bestMid;
+
+    const useIdx = bestHorizIdx !== -1 && (bestHorizLen >= minLabelSpan || bestHorizLen >= bestAnyLen * 0.55)
+        ? bestHorizIdx
+        : bestAnyIdx;
+
+    const a = points[useIdx]!;
+    const b = points[useIdx + 1]!;
+    const midX = (a.x + b.x) * 0.5;
+    const midY = (a.y + b.y) * 0.5;
+    const isHoriz = Math.abs(a.y - b.y) < 0.01;
+
+    if (isHoriz) {
+        const prev = points[useIdx - 1];
+        const next = points[useIdx + 2];
+        const prevUp = prev !== undefined && prev.y < midY - 1;
+        const prevDown = prev !== undefined && prev.y > midY + 1;
+        const nextUp = next !== undefined && next.y < midY - 1;
+        const nextDown = next !== undefined && next.y > midY + 1;
+
+        // U shape (legs go UP): place label BELOW the base.
+        if (prevUp && nextUp) {
+            return {
+                pos: { x: midX, y: midY + LABEL_GAP_PX },
+                align: "center",
+                baseline: "top",
+            };
+        }
+        // Downward-pointing U shape (legs go DOWN): place label ABOVE the base.
+        if (prevDown && nextDown) {
+            return {
+                pos: { x: midX, y: midY - LABEL_GAP_PX },
+                align: "center",
+                baseline: "bottom",
+            };
+        }
+
+        // H / Z / straight line: choose whichever side has more open space.
+        const spaceAbove = measureFreeSpace(midX, midY, 0, -1, obstacles, ignoreA, ignoreB);
+        const spaceBelow = measureFreeSpace(midX, midY, 0, 1, obstacles, ignoreA, ignoreB);
+        if (spaceBelow > spaceAbove) {
+            return {
+                pos: { x: midX, y: midY + LABEL_GAP_PX },
+                align: "center",
+                baseline: "top",
+            };
+        }
+        return {
+            pos: { x: midX, y: midY - LABEL_GAP_PX },
+            align: "center",
+            baseline: "bottom",
+        };
+    }
+
+    // Vertical fallback: pick left or right side with more room.
+    const spaceRight = measureFreeSpace(midX, midY, 1, 0, obstacles, ignoreA, ignoreB);
+    const spaceLeft = measureFreeSpace(midX, midY, -1, 0, obstacles, ignoreA, ignoreB);
+    if (spaceLeft > spaceRight) {
+        return {
+            pos: { x: midX - LABEL_GAP_PX, y: midY },
+            align: "right",
+            baseline: "middle",
+        };
+    }
+    return {
+        pos: { x: midX + LABEL_GAP_PX, y: midY },
+        align: "left",
+        baseline: "middle",
+    };
 }
 
 interface SearchNode {
@@ -339,12 +499,11 @@ function findGridPath(
                 x2: nx * step,
                 y2: ny * step,
             };
-            // Strictly forbid overlapping or closer-than-clearance parallel wires.
             if (!isGoal && violatesClearance(candidate, existingSegments, clearance)) {
                 continue;
             }
 
-            const turnCost = curr.dir !== -1 && curr.dir !== d ? 2 : 0;
+            const turnCost = curr.dir !== -1 && curr.dir !== d ? 6 : 0;
             const crossCost = crossesExisting(candidate, existingSegments) ? 45 : 0;
             const tentativeG = curr.g + 1 + turnCost + crossCost;
 
@@ -360,7 +519,6 @@ function findGridPath(
     }
 
     if (!bestEndKey) {
-        // Fallback: strictly orthogonal outer detour offset above obstacles.
         const detourY = minGy + 1;
         return [
             start,
@@ -381,44 +539,218 @@ function findGridPath(
     return path;
 }
 
+function isSegmentBlockedByObstacles(
+    s: Segment,
+    obstacles: BoxBounds[],
+    ignoreA: number,
+    ignoreB: number,
+    margin: number,
+): boolean {
+    const minX = Math.min(s.x1, s.x2);
+    const maxX = Math.max(s.x1, s.x2);
+    const minY = Math.min(s.y1, s.y2);
+    const maxY = Math.max(s.y1, s.y2);
+
+    for (const obs of obstacles) {
+        if (obs.id === ignoreA || obs.id === ignoreB) continue;
+        const oMinX = obs.x - obs.halfWidth - margin;
+        const oMaxX = obs.x + obs.halfWidth + margin;
+        const oMinY = obs.y - obs.halfHeight - margin;
+        const oMaxY = obs.y + obs.halfHeight + margin;
+
+        const overlapX = maxX > oMinX && minX < oMaxX;
+        const overlapY = maxY > oMinY && minY < oMaxY;
+        if (overlapX && overlapY) return true;
+    }
+    return false;
+}
+
+function isCandidatePathClean(
+    raw: GridPoint[],
+    obstacles: BoxBounds[],
+    ignoreA: number,
+    ignoreB: number,
+    existingSegments: Segment[],
+    clearance: number,
+): boolean {
+    const segs = toSegments(simplifyPolyline(raw));
+    if (segs.length === 0) return false;
+    for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i]!;
+        const isEndStub = i === 0 || i === segs.length - 1;
+        if (!isEndStub && isSegmentBlockedByObstacles(seg, obstacles, ignoreA, ignoreB, clearance * 0.5)) {
+            return false;
+        }
+        if (isEndStub && isSegmentBlockedByObstacles(seg, obstacles, ignoreA, ignoreB, 2)) {
+            return false;
+        }
+        if (violatesClearance(seg, existingSegments, clearance)) {
+            return false;
+        }
+        if (crossesExisting(seg, existingSegments)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Tries crisp, zero-jog orthogonal L / Z / U shapes aligned strictly with the exact
+ * box face midpoints BEFORE falling back to A*.
+ */
+function tryDirectOrthogonalPath(
+    from: FaceAnchor,
+    to: FaceAnchor,
+    obstacles: BoxBounds[],
+    ignoreA: number,
+    ignoreB: number,
+    existingSegments: Segment[],
+    clearance: number,
+): GridPoint[] | null {
+    const fromVert = from.ny !== 0;
+    const toVert = to.ny !== 0;
+
+    // 1. Straight line when faces align perfectly and point toward each other.
+    if (fromVert && toVert && Math.abs(from.x - to.x) < 0.5) {
+        const straight = [{ x: from.x, y: from.y }, { x: to.x, y: to.y }];
+        if (isCandidatePathClean(straight, obstacles, ignoreA, ignoreB, existingSegments, clearance)) {
+            return straight;
+        }
+    }
+    if (!fromVert && !toVert && Math.abs(from.y - to.y) < 0.5) {
+        const straight = [{ x: from.x, y: from.y }, { x: to.x, y: to.y }];
+        if (isCandidatePathClean(straight, obstacles, ignoreA, ignoreB, existingSegments, clearance)) {
+            return straight;
+        }
+    }
+
+    // 2. Clean 1-bend L-shape when faces are perpendicular.
+    if (fromVert !== toVert) {
+        const elbow = fromVert ? { x: from.x, y: to.y } : { x: to.x, y: from.y };
+        const leavesRight = fromVert
+            ? (elbow.y - from.y) * from.ny >= 0
+            : (elbow.x - from.x) * from.nx >= 0;
+        const entersRight = toVert
+            ? (elbow.y - to.y) * to.ny >= 0
+            : (elbow.x - to.x) * to.nx >= 0;
+        if (leavesRight && entersRight) {
+            const lPath = [{ x: from.x, y: from.y }, elbow, { x: to.x, y: to.y }];
+            if (isCandidatePathClean(lPath, obstacles, ignoreA, ignoreB, existingSegments, clearance)) {
+                return lPath;
+            }
+        }
+    }
+
+    // 3. Clean 2-bend Z-shape (top/bottom to top/bottom) strictly aligned to from.x and to.x (ZERO jog!).
+    if (fromVert && toVert && from.ny === -to.ny) {
+        const dirOk = (to.y - from.y) * from.ny > 0;
+        if (dirOk) {
+            const midY = (from.y + to.y) * 0.5;
+            const zPath = [
+                { x: from.x, y: from.y },
+                { x: from.x, y: midY },
+                { x: to.x, y: midY },
+                { x: to.x, y: to.y },
+            ];
+            if (isCandidatePathClean(zPath, obstacles, ignoreA, ignoreB, existingSegments, clearance)) {
+                return zPath;
+            }
+        }
+    }
+
+    // 4. Clean 2-bend Z-shape (left/right to left/right) strictly aligned to from.y and to.y (ZERO jog!).
+    if (!fromVert && !toVert && from.nx === -to.nx) {
+        const dirOk = (to.x - from.x) * from.nx > 0;
+        if (dirOk) {
+            const midX = (from.x + to.x) * 0.5;
+            const zPath = [
+                { x: from.x, y: from.y },
+                { x: midX, y: from.y },
+                { x: midX, y: to.y },
+                { x: to.x, y: to.y },
+            ];
+            if (isCandidatePathClean(zPath, obstacles, ignoreA, ignoreB, existingSegments, clearance)) {
+                return zPath;
+            }
+        }
+    }
+
+    // 5. Clean 2-bend U-shape (both top or both bottom) stepping past the outer face cleanly.
+    if (fromVert && toVert && from.ny === to.ny) {
+        const baseY = from.ny < 0
+            ? Math.min(from.y, to.y) - 34
+            : Math.max(from.y, to.y) + 34;
+        const uPath = [
+            { x: from.x, y: from.y },
+            { x: from.x, y: baseY },
+            { x: to.x, y: baseY },
+            { x: to.x, y: to.y },
+        ];
+        if (isCandidatePathClean(uPath, obstacles, ignoreA, ignoreB, existingSegments, clearance)) {
+            return uPath;
+        }
+    }
+
+    return null;
+}
+
 export function routeOrthogonalArrows(
     requests: ArrowRouteRequest[],
     obstacles: BoxBounds[],
     gridSize: number = 30,
     clearance: number = WIRE_CLEARANCE_PX,
 ): RoutedArrow[] {
-    // Use half-grid spacing (>= clearance + 2) so parallel wires sit cleanly on grid lines with >= 10px gap.
     const step = Math.max(clearance + 2, Math.round(gridSize / 2));
     const usedFaces = new Map<number, Set<BoxFace>>();
     const existingSegments: Segment[] = [];
     const routed: RoutedArrow[] = [];
 
     for (const req of requests) {
-        const { from, to } = pickFacePair(req.from, req.to, usedFaces);
-        const startGrid = snapToGridOutward(from, step);
-        const goalGrid = snapToGridOutward(to, step);
+        const minLabelSpan = getMinLabelLength(req.label);
+        const { from, to } = pickFacePair(req.from, req.to, obstacles, minLabelSpan, usedFaces);
 
-        const gridPath = findGridPath(
-            startGrid,
-            goalGrid,
+        const direct = tryDirectOrthogonalPath(
+            from,
+            to,
             obstacles,
             req.from.id,
             req.to.id,
-            step,
             existingSegments,
             clearance,
         );
 
-        const startWorld = { x: startGrid.gx * step, y: startGrid.gy * step };
-        const endWorld = { x: goalGrid.gx * step, y: goalGrid.gy * step };
+        let points: GridPoint[];
+        if (direct) {
+            points = simplifyPolyline(direct);
+        } else {
+            const startGrid = snapToGridOutward(from, step);
+            const goalGrid = snapToGridOutward(to, step);
 
-        const worldPoints: GridPoint[] = [
-            ...buildOrthogonalStub(from, startWorld, false),
-            ...gridPath.map(p => ({ x: p.gx * step, y: p.gy * step })),
-            ...buildOrthogonalStub(to, endWorld, true),
-        ];
-        const points = simplifyPolyline(worldPoints);
+            const gridPath = findGridPath(
+                startGrid,
+                goalGrid,
+                obstacles,
+                req.from.id,
+                req.to.id,
+                step,
+                existingSegments,
+                clearance,
+            );
+
+            const startWorld = { x: startGrid.gx * step, y: startGrid.gy * step };
+            const endWorld = { x: goalGrid.gx * step, y: goalGrid.gy * step };
+
+            const worldPoints: GridPoint[] = [
+                ...buildOrthogonalStub(from, startWorld, false),
+                ...gridPath.map(p => ({ x: p.gx * step, y: p.gy * step })),
+                ...buildOrthogonalStub(to, endWorld, true),
+            ];
+            points = simplifyPolyline(worldPoints);
+        }
+
         existingSegments.push(...toSegments(points));
+
+        const placement = computeLabelPlacement(points, obstacles, req.from.id, req.to.id, minLabelSpan);
 
         routed.push({
             id: req.id,
@@ -426,7 +758,9 @@ export function routeOrthogonalArrows(
             toFace: to.face,
             points,
             endNormal: { nx: to.nx, ny: to.ny },
-            labelPos: findLongestSegmentMidpoint(points),
+            labelPos: placement.pos,
+            labelAlign: placement.align,
+            labelBaseline: placement.baseline,
         });
     }
 

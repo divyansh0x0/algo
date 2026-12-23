@@ -6,6 +6,22 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Fix Scalar Copy Text Updates (minIdx Stuck at null)
+- Split `resolveTargetEntity` in `app/lib/core/engine/visualizer.ts` into `resolveTargetAnchor` (outer `containerEntity` for wires and camera focus) and `resolveTargetCell` (inner cell entity with `ECText` for value updates and reverse restores).
+- Fixed `animateCopy` so copying into scalar variables (such as `let minIdx = i` and `minIdx = j` in Selection Sort) updates the inner cell's displayed text instead of querying `ECText` on the outer container.
+- Added a regression test in `tests/engine/Visualizer.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
+## 2026-12-23 — Zero-Jog Orthogonal Z/L/U Routing and Container-Edge Anchoring
+- Added `tryDirectOrthogonalPath` in `app/lib/core/engine/world/systems/orthogonalRouter.ts` to try exact straight, L, Z, and U orthogonal routes aligned strictly with box face midpoints (eliminating tiny snap doglegs) before falling back to A\*.
+- Anchored scalar variable arrows and copy targets to the outer `containerEntity` edge in `app/lib/core/engine/visualizer.ts` (so wires never cross over variable name labels like `"j"`) and increased row and column spacing (`MEMORY_GAP_Y = 52`, `MEMORY_GAP_X = 36`) for clean routing channels.
+- Added the exact Z-shape zero-jog regression test in `tests/engine/Visualizer.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
+## 2026-12-23 — Longer Array Swap Timing, Neighbor-Aware Wire Routing, and Outside U/H Label Placement
+- Increased swap animation duration in `app/lib/core/engine/visualizer.ts` (`480ms` per copy, staggered at `0ms`, `540ms`, and `1080ms`) and faded each swap arrow out cleanly when its copy lands so only one wire appears at a time during a swap.
+- Switched `app/lib/core/playback/PlaybackController.ts` to per-step `setTimeout` scheduling with `SWAP_INTERVAL_MS = 2200` (scaled by playback speed) so swaps finish cleanly before advancing.
+- Updated `app/lib/core/engine/world/systems/orthogonalRouter.ts` with `isFaceBlockedByNeighbor`, `getMinLabelLength` (preventing labeled wires from squeezing into tight gaps shorter than their word), higher turn cost to stop hairline overshoot loops, and `computeLabelPlacement` (below base for U shapes, above base for downward U shapes, roomiest side for H/Z/straight shapes).
+- Updated `ESRender.ts` to render wire labels cleanly above or below the wire using `labelAlign` and `labelBaseline`, and updated `tests/engine/Visualizer.test.ts` and `tests/engine/PlaybackController.test.ts`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
 ## 2026-12-23 — Strict Orthogonal Wire Stubs and 10px Wire Clearance
 - Updated `app/lib/core/engine/world/systems/orthogonalRouter.ts` with `buildOrthogonalStub` so entry and exit segments from box faces stay strictly horizontal or vertical (zero diagonals even when face midpoints sit off-grid).
 - Enforced `WIRE_CLEARANCE_PX = 10` using `orthogonalSegmentDistance` across half-grid tracks (`15px`), blocking parallel wire overlap and closer-than-10px parallel segments in A\* while keeping box clearance at `10px`.

@@ -21,6 +21,7 @@ export interface PlaybackState {
 export type PlaybackListener = (state: PlaybackState) => void;
 
 const BASE_INTERVAL_MS = 1000;
+const SWAP_INTERVAL_MS = 2200;
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4;
 
@@ -29,7 +30,7 @@ export class PlaybackController {
     private currentStep = -1;
     private isPlaying = false;
     private speed = 1;
-    private timer: ReturnType<typeof setInterval> | null = null;
+    private timer: ReturnType<typeof setTimeout> | null = null;
     private listeners = new Set<PlaybackListener>();
 
     constructor(private readonly sink: PlaybackSink) {}
@@ -207,13 +208,16 @@ export class PlaybackController {
     }
 
     private getIntervalMs(): number {
-        return Math.max(100, Math.round(BASE_INTERVAL_MS / this.speed));
+        const snapshot = this.currentStep >= 0 ? this.snapshots[this.currentStep] : undefined;
+        const base = snapshot?.command.kind === "swapArray" ? SWAP_INTERVAL_MS : BASE_INTERVAL_MS;
+        return Math.max(100, Math.round(base / this.speed));
     }
 
     private startTimer(): void {
         this.stopTimer();
         this.isPlaying = true;
-        this.timer = setInterval(() => {
+        const tick = () => {
+            if (!this.isPlaying) return;
             if (this.currentStep >= this.snapshots.length - 1) {
                 this.stopTimer();
                 this.isPlaying = false;
@@ -224,14 +228,18 @@ export class PlaybackController {
             if (this.currentStep >= this.snapshots.length - 1) {
                 this.stopTimer();
                 this.isPlaying = false;
+                this.notify();
+                return;
             }
             this.notify();
-        }, this.getIntervalMs());
+            this.timer = setTimeout(tick, this.getIntervalMs());
+        };
+        this.timer = setTimeout(tick, this.getIntervalMs());
     }
 
     private stopTimer(): void {
         if (this.timer !== null) {
-            clearInterval(this.timer);
+            clearTimeout(this.timer);
             this.timer = null;
         }
     }

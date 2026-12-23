@@ -73,8 +73,8 @@ const NESTED_PAD = 8;
 const LABEL_BAND = 22;
 const CONTAINER_RADIUS = 0;
 const CELL_RADIUS = 0;
-const MEMORY_GAP_X = 24;
-const MEMORY_GAP_Y = 26;
+const MEMORY_GAP_X = 36;
+const MEMORY_GAP_Y = 52;
 const MAX_ROW_WIDTH = 760;
 
 interface BoxEntityRef {
@@ -335,32 +335,40 @@ export class Visualizer {
         from: ValueTarget,
         to: ValueTarget,
         value: VisualValueType,
-        options?: { durationMs?: number; delayMs?: number; writeDestination?: boolean; restoreDestinationValue?: VisualValueType },
+        options?: {
+            durationMs?: number;
+            delayMs?: number;
+            writeDestination?: boolean;
+            restoreDestinationValue?: VisualValueType;
+            autoHideArrow?: boolean;
+        },
     ): void {
         if (!this.world) return;
-        const fromEntity = this.resolveTargetEntity(from);
-        const toEntity = this.resolveTargetEntity(to);
+        const fromAnchor = this.resolveTargetAnchor(from);
+        const toAnchor = this.resolveTargetAnchor(to);
+        const fromCell = this.resolveTargetCell(from);
+        const toCell = this.resolveTargetCell(to);
         const shouldWriteDest = options?.writeDestination ?? true;
 
         if (shouldWriteDest) {
             this.updateTargetValue(to, value);
         } else if (options?.restoreDestinationValue !== undefined) {
             this.updateTargetValue(from, options.restoreDestinationValue);
-            const fromText = this.world.getComponent(fromEntity ?? ({ id: -1, index: -1 }), ECText);
+            const fromText = fromCell ? this.world.getComponent(fromCell, ECText) : undefined;
             if (fromText) {
                 fromText.text = formatCellValue(options.restoreDestinationValue);
             }
         }
 
-        if (!fromEntity || !toEntity) return;
-        const fromPos = this.world.getComponent(fromEntity, ECPosition);
-        const toPos = this.world.getComponent(toEntity, ECPosition);
+        if (!fromAnchor || !toAnchor) return;
+        const fromPos = this.world.getComponent(fromAnchor, ECPosition);
+        const toPos = this.world.getComponent(toAnchor, ECPosition);
         if (!fromPos || !toPos) return;
 
-        // Always show a directional orthogonal arrow marking the copy as a write.
-        const durationMs = options?.durationMs ?? 280;
+        // Show one clean directional arrow matching this copy's active window.
+        const durationMs = options?.durationMs ?? 360;
         const delayMs = options?.delayMs ?? 0;
-        this.spawnArrow(fromEntity, toEntity, "write", "write", delayMs);
+        const arrowEntity = this.spawnArrow(fromAnchor, toAnchor, "write", "write", delayMs);
 
         const ghost = this.world.createEntity();
         const start = new Vector2D(fromPos.x, fromPos.y);
@@ -376,8 +384,11 @@ export class Visualizer {
             .addComponent(ghost, new ECOpacity(delayMs > 0 ? 0 : 1))
             .addComponent(ghost, new ECMoveTo(start, end, durationMs, Easings.easeInOutCubic, delayMs))
             .addComponent(ghost, new ECGhostFlight(() => {
-                if (!shouldWriteDest) return;
-                const destText = this.world?.getComponent(toEntity, ECText);
+                if (options?.autoHideArrow && arrowEntity) {
+                    this.fadeEntityOut(arrowEntity, 120);
+                }
+                if (!shouldWriteDest || !toCell) return;
+                const destText = this.world?.getComponent(toCell, ECText);
                 if (destText) {
                     destText.text = formatCellValue(value);
                 }
@@ -418,17 +429,20 @@ export class Visualizer {
             // Step 1: arr[index1] -> tmp
             this.animateCopy({ name, path: [index1] }, { name: tmpKey, path: [] }, val1, {
                 delayMs: baseDelay,
-                durationMs: 260,
+                durationMs: 480,
+                autoHideArrow: true,
             });
             // Step 2: arr[index2] -> arr[index1]
             this.animateCopy({ name, path: [index2] }, { name, path: [index1] }, val2, {
-                delayMs: baseDelay + 280,
-                durationMs: 260,
+                delayMs: baseDelay + 540,
+                durationMs: 480,
+                autoHideArrow: true,
             });
             // Step 3: tmp -> arr[index2]
             this.animateCopy({ name: tmpKey, path: [] }, { name, path: [index2] }, val1, {
-                delayMs: baseDelay + 560,
-                durationMs: 260,
+                delayMs: baseDelay + 1080,
+                durationMs: 480,
+                autoHideArrow: true,
             });
 
             // Update logical model immediately so snapshots and subsequent steps stay exact.
@@ -473,12 +487,12 @@ export class Visualizer {
         const role: ArrowRole = link.role ?? "read";
         const label = role === "write" ? "write" : "read";
 
-        // Simple variable index: draw one orthogonal arrow straight from the variable box to the slot.
+        // Simple variable index: draw one orthogonal arrow straight from the variable container edge to the slot.
         if (link.indexVar && (!link.indexExpr || link.indexExpr === link.indexVar)) {
             const varBox = this.boxes.get(link.indexVar);
-            const varCell = varBox?.cellMap.get("") ?? varBox?.containerEntity;
-            if (varCell) {
-                this.spawnArrow(varCell, targetCell, role, label, delayMs);
+            const varAnchor = varBox?.containerEntity;
+            if (varAnchor) {
+                this.spawnArrow(varAnchor, targetCell, role, label, delayMs);
             }
             return;
         }
@@ -494,18 +508,18 @@ export class Visualizer {
             });
             this.tempBoxNames.push(exprKey);
             const exprBox = this.boxes.get(exprKey);
-            const exprCell = exprBox?.cellMap.get("") ?? exprBox?.containerEntity;
-            if (!exprCell) return;
+            const exprAnchor = exprBox?.containerEntity;
+            if (!exprAnchor) return;
 
             const srcNames = link.indexVars ?? [];
             for (const srcName of srcNames) {
                 const srcBox = this.boxes.get(srcName);
-                const srcCell = srcBox?.cellMap.get("") ?? srcBox?.containerEntity;
-                if (srcCell) {
-                    this.spawnArrow(srcCell, exprCell, "read", "read", delayMs);
+                const srcAnchor = srcBox?.containerEntity;
+                if (srcAnchor) {
+                    this.spawnArrow(srcAnchor, exprAnchor, "read", "read", delayMs);
                 }
             }
-            this.spawnArrow(exprCell, targetCell, role, label, delayMs);
+            this.spawnArrow(exprAnchor, targetCell, role, label, delayMs);
         }
     }
 
@@ -542,22 +556,38 @@ export class Visualizer {
         role: ArrowRole = "read",
         label?: string,
         delayMs = 0,
-    ): void {
-        if (!this.world) return;
+    ): Entity | null {
+        if (!this.world) return null;
         const arrowEntity = this.world.createEntity();
         const themeKey = role === "write" ? "write" : "primary";
         this.world.addComponent(arrowEntity, new ECBezierArrow(fromEntity, toEntity, themeKey, 1.5, role, label))
             .addComponent(arrowEntity, new ECZOrder(180))
             .addComponent(arrowEntity, new ECOpacity(0))
-            .addComponent(arrowEntity, new ECOpacityTransition(0, 1, 180, delayMs));
+            .addComponent(arrowEntity, new ECOpacityTransition(0, 1, 160, delayMs));
         this.tempEntities.push(arrowEntity);
+        return arrowEntity;
     }
 
     private resolveTargetEntity(target: ValueTarget): Entity | undefined {
+        return this.resolveTargetAnchor(target);
+    }
+
+    private resolveTargetAnchor(target: ValueTarget): Entity | undefined {
+        const box = this.boxes.get(target.name);
+        if (!box) return undefined;
+        const path = target.path ?? [];
+        if (path.length === 0) {
+            return box.containerEntity;
+        }
+        const key = pathKey(path);
+        return box.cellMap.get(key) ?? box.containerEntity;
+    }
+
+    private resolveTargetCell(target: ValueTarget): Entity | undefined {
         const box = this.boxes.get(target.name);
         if (!box) return undefined;
         const key = pathKey(target.path ?? []);
-        return box.cellMap.get(key) ?? box.cellMap.get("") ?? box.containerEntity;
+        return box.cellMap.get(key) ?? box.cellMap.get("");
     }
 
     private updateTargetValue(target: ValueTarget, value: VisualValueType): void {

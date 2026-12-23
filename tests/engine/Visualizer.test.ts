@@ -15,7 +15,7 @@ import {
     buildCounterSlideValues,
 } from '../../app/lib/core/engine/world/components';
 import { ERCamera } from '../../app/lib/core/engine/world/resources';
-import { ESCamera, ESCounterSlide, ESGhostFlight, ESMoveTo, ESOpacityTransition, WIRE_CLEARANCE_PX, computeClosestSidePair, orthogonalSegmentDistance, routeOrthogonalArrows } from '../../app/lib/core/engine/world/systems';
+import { ESCamera, ESCounterSlide, ESGhostFlight, ESMoveTo, ESOpacityTransition, WIRE_CLEARANCE_PX, computeClosestSidePair, computeLabelPlacement, getMinLabelLength, orthogonalSegmentDistance, routeOrthogonalArrows } from '../../app/lib/core/engine/world/systems';
 import { ECAxisAlignedBoundingBox } from '../../app/lib/core/engine/world/components/ECAxisAlignedBoundingBox';
 import { World } from '../../app/lib/core/engine/world/World';
 
@@ -164,26 +164,26 @@ describe('Visualizer recursive memory space', () => {
         const ghosts = world.getEntities().filter(e => world.entityHas(e, ECGhostFlight));
         expect(ghosts.length).toBe(3);
 
-        // Ghosts must be strictly staggered by delayMs (0, 280, 560)
+        // Ghosts must be strictly staggered by delayMs (0, 540, 1080)
         const delays = ghosts.map(g => world.getComponent(g, ECMoveTo)!.delayMs).sort((a, b) => a - b);
-        expect(delays).toEqual([0, 280, 560]);
+        expect(delays).toEqual([0, 540, 1080]);
 
         const moveSystem = new ESMoveTo();
         const ghostSystem = new ESGhostFlight();
         const opacitySystem = new ESOpacityTransition();
 
-        // After 270ms, only the first ghost should have finished
-        moveSystem.update(270, world);
+        // After 500ms, only the first ghost should have finished
+        moveSystem.update(500, world);
         ghostSystem.update(0, world);
         expect(world.getEntities().filter(e => world.entityHas(e, ECGhostFlight)).length).toBe(2);
 
-        // After 300ms more (570ms total), second ghost finishes
-        moveSystem.update(300, world);
+        // After 560ms more (1060ms total), second ghost finishes
+        moveSystem.update(560, world);
         ghostSystem.update(0, world);
         expect(world.getEntities().filter(e => world.entityHas(e, ECGhostFlight)).length).toBe(1);
 
-        // After 350ms more, third ghost finishes
-        moveSystem.update(350, world);
+        // After 560ms more, third ghost finishes
+        moveSystem.update(560, world);
         ghostSystem.update(0, world);
         expect(world.getEntities().filter(e => world.entityHas(e, ECGhostFlight)).length).toBe(0);
 
@@ -344,6 +344,86 @@ describe('Visualizer recursive memory space', () => {
         expect(writeArrow.themeKey).toBe('write');
     });
 
+    it('avoids tight neighbor faces and places U / downward-U labels outside the base', () => {
+        const minWriteLen = getMinLabelLength('write');
+        expect(minWriteLen).toBeGreaterThanOrEqual(44);
+
+        // Two adjacent array slots separated by only 10px: must NOT pick facing left/right sides.
+        const adjRoutes = routeOrthogonalArrows(
+            [
+                {
+                    id: 1,
+                    from: { id: 1, x: 0, y: 0, halfWidth: 36, halfHeight: 36 },
+                    to: { id: 2, x: 82, y: 0, halfWidth: 36, halfHeight: 36 },
+                    label: 'write',
+                },
+            ],
+            [
+                { id: 1, x: 0, y: 0, halfWidth: 36, halfHeight: 36 },
+                { id: 2, x: 82, y: 0, halfWidth: 36, halfHeight: 36 },
+            ],
+            30,
+        );
+        expect(['top', 'bottom']).toContain(adjRoutes[0]!.fromFace);
+        expect(['top', 'bottom']).toContain(adjRoutes[0]!.toFace);
+
+        // U shape (legs go UP): label goes BELOW the base.
+        const uLabel = computeLabelPlacement(
+            [
+                { x: 0, y: 0 },
+                { x: 0, y: 90 },
+                { x: 120, y: 90 },
+                { x: 120, y: 0 },
+            ],
+            [],
+            1,
+            2,
+            minWriteLen,
+        );
+        expect(uLabel.baseline).toBe('top');
+        expect(uLabel.pos.y).toBeGreaterThan(90);
+
+        // Downward U shape (legs go DOWN): label goes ABOVE the base.
+        const downULabel = computeLabelPlacement(
+            [
+                { x: 0, y: 90 },
+                { x: 0, y: 0 },
+                { x: 120, y: 0 },
+                { x: 120, y: 90 },
+            ],
+            [],
+            1,
+            2,
+            minWriteLen,
+        );
+        expect(downULabel.baseline).toBe('bottom');
+        expect(downULabel.pos.y).toBeLessThan(0);
+
+        // Clean Z-shape (screenshot case: j below right of arr[1]) must have zero micro-jogs!
+        const zRoutes = routeOrthogonalArrows(
+            [
+                {
+                    id: 1,
+                    from: { id: 2, x: 180, y: 150, halfWidth: 48, halfHeight: 59 },
+                    to: { id: 1, x: -40, y: 0, halfWidth: 36, halfHeight: 36 },
+                    label: 'read',
+                },
+            ],
+            [
+                { id: 1, x: -40, y: 0, halfWidth: 36, halfHeight: 36 },
+                { id: 2, x: 180, y: 150, halfWidth: 48, halfHeight: 59 },
+            ],
+            30,
+        );
+        const zPts = zRoutes[0]!.points;
+        expect(zPts.length).toBe(4);
+        // Leaves j straight vertically at x = 180, arrives at arr[1] straight vertically at x = -40
+        expect(zPts[0]!.x).toBe(180);
+        expect(zPts[1]!.x).toBe(180);
+        expect(zPts[2]!.x).toBe(-40);
+        expect(zPts[3]!.x).toBe(-40);
+    });
+
     it('smoothly pans camera to step centroid and delays animations until arrival', () => {
         const world = new World();
         const visualizer = new Visualizer();
@@ -351,14 +431,23 @@ describe('Visualizer recursive memory space', () => {
 
         visualizer.setVariable('a', 1, true, 0);
         visualizer.setVariable('b', 2, true, 0);
-        // Move b far away so camera must pan noticeably
+        // Finish initial shift from adding b, then move container entities far away so camera must pan.
+        const moveSystem = new ESMoveTo();
+        moveSystem.update(500, world);
+
+        const aBox = visualizer.getVariableBounds('a')!;
         const bBox = visualizer.getVariableBounds('b')!;
         const aEntity = world.getEntities().find(e => world.getComponent(e, ECText)?.text === '1')!;
-        const bEntity = world.getEntities().find(e => world.getComponent(e, ECText)?.text === '2')!;
-        const aPos = world.getComponent(aEntity, ECPosition)!;
-        const bPos = world.getComponent(bEntity, ECPosition)!;
-        aPos.set(100, 40);
-        bPos.set(300, 160);
+        const aContainer = world.getEntities().find(e => {
+            const p = world.getComponent(e, ECPosition);
+            return p && Math.abs(p.x - aBox.x) < 1 && Math.abs(p.y - aBox.y) < 1 && world.entityHas(e, ECRectangle) && !world.entityHas(e, ECText);
+        })!;
+        const bContainer = world.getEntities().find(e => {
+            const p = world.getComponent(e, ECPosition);
+            return p && Math.abs(p.x - bBox.x) < 1 && Math.abs(p.y - bBox.y) < 1 && world.entityHas(e, ECRectangle) && !world.entityHas(e, ECText);
+        })!;
+        world.getComponent(aContainer, ECPosition)!.set(100, 40);
+        world.getComponent(bContainer, ECPosition)!.set(300, 160);
 
         const delayMs = visualizer.focusOnTargets([
             { name: 'a', path: [] },
@@ -393,5 +482,35 @@ describe('Visualizer recursive memory space', () => {
         expect(slide.elapsedTimeMs).toBeGreaterThan(0);
 
         expect(bBox).not.toBeNull();
+    });
+
+    it('updates scalar cell text when copying into a scalar variable like minIdx', () => {
+        const world = new World();
+        const visualizer = new Visualizer();
+        visualizer.setScene(world, createMockCtx());
+
+        visualizer.setVariable('i', 2, true, 0);
+        visualizer.setVariable('minIdx', null, true, 0);
+        visualizer.animateCopy({ name: 'i', path: [] }, { name: 'minIdx', path: [] }, 2, { durationMs: 200 });
+
+        const moveSystem = new ESMoveTo();
+        const ghostSystem = new ESGhostFlight();
+        moveSystem.update(250, world);
+        ghostSystem.update(0, world);
+
+        // Both i and minIdx inner cells should now display "2" (never stuck at "null").
+        const twos = world.getEntities().filter(e => world.getComponent(e, ECText)?.text === '2');
+        expect(twos.length).toBe(2);
+        const nulls = world.getEntities().filter(e => world.getComponent(e, ECText)?.text === 'null');
+        expect(nulls.length).toBe(0);
+
+        // Reverse copy restores minIdx back to "null" without touching i.
+        visualizer.animateCopy(
+            { name: 'minIdx', path: [] },
+            { name: 'i', path: [] },
+            2,
+            { durationMs: 200, writeDestination: false, restoreDestinationValue: null },
+        );
+        expect(world.getEntities().filter(e => world.getComponent(e, ECText)?.text === 'null').length).toBe(1);
     });
 });

@@ -228,7 +228,8 @@ describe('PlaybackController', () => {
 
         controller.resume();
         expect(controller.getState().isPlaying).toBe(true);
-        vi.advanceTimersByTime(500);
+        // swapArray steps hold longer (2200ms / speed 2 = 1100ms) so all 3 copy flights finish cleanly.
+        vi.advanceTimersByTime(1100);
         expect(controller.getState().currentStep).toBe(2);
         expect(controller.getState().isPlaying).toBe(false);
 

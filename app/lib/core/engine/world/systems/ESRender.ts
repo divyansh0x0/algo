@@ -187,6 +187,7 @@ export class ESRender implements EntitySystem {
                 id: entity.id,
                 from: { id: arrow.fromEntity.id, x: posA.x, y: posA.y, halfWidth: aabbA.halfWidth, halfHeight: aabbA.halfHeight },
                 to: { id: arrow.toEntity.id, x: posB.x, y: posB.y, halfWidth: aabbB.halfWidth, halfHeight: aabbB.halfHeight },
+                label: arrow.label,
             });
         }
 
@@ -432,23 +433,13 @@ export class ESRender implements EntitySystem {
         this.ctx.lineTo(end.x - dirX * headLen - perpX * headHalfWidth, end.y - dirY * headLen - perpY * headHalfWidth);
         this.ctx.stroke();
 
-        // Label ("read" / "write") centered on the longest straight segment.
+        // Label ("read" / "write") placed cleanly above or below the wire.
         if (arrow.label) {
             const label = arrow.label;
             this.ctx.font = '11px "JetBrains Mono", monospace';
-            const textW = typeof this.ctx.measureText === "function"
-                ? this.ctx.measureText(label).width
-                : label.length * 7;
-            const padX = 5;
-            const pillW = textW + padX * 2;
-            const pillH = 16;
-
-            this.ctx.fillStyle = ThemeManager.color("surface").hex;
-            this.ctx.fillRect(route.labelPos.x - pillW * 0.5, route.labelPos.y - pillH * 0.5, pillW, pillH);
-
             this.ctx.fillStyle = strokeColor;
-            this.ctx.textAlign = "center";
-            this.ctx.textBaseline = "middle";
+            this.ctx.textAlign = route.labelAlign;
+            this.ctx.textBaseline = route.labelBaseline;
             this.ctx.fillText(label, route.labelPos.x, route.labelPos.y);
         }
 
