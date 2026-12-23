@@ -1,4 +1,4 @@
-import { Easings, Vector2D } from "./utils";
+import { computeForceDirectedLayout, Easings, Vector2D } from "./utils";
 import {
     type ArrowRole,
     DEFAULT_CANVAS_FONT_FAMILY,
@@ -6,10 +6,12 @@ import {
     ECBackgroundColor,
     ECBezierArrow,
     ECBorderColor,
+    ECCircle,
     ECClipRect,
     ECCounterSlide,
     ECDrawableStyle,
     ECGhostFlight,
+    ECGraphEdge,
     ECMoveTo,
     ECOpacity,
     ECOpacityTransition,
@@ -42,12 +44,27 @@ export interface ValueTarget {
     path?: number[];
 }
 
+export interface VisualGraphEdge {
+    from: string;
+    to: string;
+    weight?: number;
+}
+
+export interface VisualGraphSnapshot {
+    bidirectional: boolean;
+    isTree: boolean;
+    root?: string | null;
+    nodes: string[];
+    edges: VisualGraphEdge[];
+}
+
 export interface VisualMemoryVar {
     name: string;
     value: VisualValueType;
     isScalar: boolean;
     scopeDepth: number;
     activePaths: number[][];
+    graph?: VisualGraphSnapshot;
 }
 
 export interface ArrayHighlightState {
@@ -108,6 +125,9 @@ interface BuiltNode {
     indexBoxes: Entity[];
 }
 
+const GRAPH_NODE_RADIUS = 24;
+const GRAPH_PAD = 34;
+
 interface VMemoryBox {
     name: string;
     label: string;
@@ -126,6 +146,9 @@ interface VMemoryBox {
     slotMap: Map<string, Entity>;
     indexEntities: Entity[];
     activeKeys: Set<string>;
+    graph?: VisualGraphSnapshot;
+    nodeMap?: Map<string, Entity>;
+    edgeMap?: Map<string, Entity>;
 }
 
 function formatCellValue(value: VisualValueType): string {
@@ -337,6 +360,138 @@ export class Visualizer {
         );
     }
 
+    setGraph(
+        name: string,
+        snapshot: VisualGraphSnapshot,
+        options?: {
+            animate?: boolean;
+            activeNode?: string;
+            activeEdge?: { from: string; to: string };
+            operationLabel?: string;
+            focusCamera?: boolean;
+        },
+    ): number {
+        if (!this.world) return 0;
+        const existing = this.boxes.get(name);
+        const prevX = existing?.worldX;
+        const prevY = existing?.worldY;
+        const hadExisting = existing !== undefined;
+        if (existing) {
+            this.destroyBox(existing, false);
+            this.boxes.delete(name);
+        } else {
+            this.boxOrder.push(name);
+        }
+
+        const box = this.buildGraphBox(name, cloneGraphSnapshot(snapshot));
+        box.isNew = !hadExisting;
+        this.boxes.set(name, box);
+
+        if (prevX !== undefined && prevY !== undefined) {
+            this.placeBoxAt(box, prevX, prevY, false);
+        }
+
+        const shouldAnimateLayout = options?.animate ?? true;
+        this.layoutMemorySpace(shouldAnimateLayout);
+
+        let delayMs = 0;
+        if (options?.focusCamera) {
+            delayMs = this.focusOnTargets([{ name, path: [] }]);
+        }
+
+        if (!hadExisting && shouldAnimateLayout) {
+            this.fadeBoxIn(box, 220, delayMs);
+        }
+
+        if (options?.activeNode && box.nodeMap) {
+            const nodeEntity = box.nodeMap.get(options.activeNode);
+            if (nodeEntity) {
+                this.setEntityHighlighted(nodeEntity, true);
+                box.activeKeys.add(`node:${options.activeNode}`);
+            }
+        }
+        if (options?.activeEdge && box.edgeMap) {
+            const edgeEntity = this.findEdgeEntity(box, options.activeEdge.from, options.activeEdge.to);
+            if (edgeEntity) {
+                const edgeComp = this.world.getComponent(edgeEntity, ECGraphEdge);
+                if (edgeComp) {
+                    edgeComp.highlighted = true;
+                    edgeComp.operationLabel = options.operationLabel ?? "";
+                }
+            }
+        }
+
+        return delayMs;
+    }
+
+    animateGraphTraverse(
+        name: string,
+        fromId: string,
+        toId: string,
+        operation: string,
+        snapshot?: VisualGraphSnapshot,
+        options?: { delayMs?: number; durationMs?: number; focusCamera?: boolean },
+    ): number {
+        if (!this.world) return 0;
+        if (!this.boxes.has(name) && snapshot) {
+            this.setGraph(name, snapshot, { animate: false });
+        }
+        const box = this.boxes.get(name);
+        if (!box || !box.nodeMap) return 0;
+
+        this.clearGraphHighlights(box);
+
+        let delayMs = options?.delayMs ?? 0;
+        if (options?.focusCamera) {
+            delayMs = this.focusOnTargets([{ name, path: [] }]);
+        }
+
+        const fromEntity = box.nodeMap.get(fromId);
+        const toEntity = box.nodeMap.get(toId);
+        if (!fromEntity || !toEntity) return delayMs;
+
+        this.setEntityHighlighted(fromEntity, true);
+        box.activeKeys.add(`node:${fromId}`);
+
+        const edgeEntity = this.findEdgeEntity(box, fromId, toId);
+        if (edgeEntity) {
+            const edgeComp = this.world.getComponent(edgeEntity, ECGraphEdge);
+            if (edgeComp) {
+                edgeComp.highlighted = true;
+                edgeComp.operationLabel = operation;
+            }
+        }
+
+        const fromPos = this.world.getComponent(fromEntity, ECPosition);
+        const toPos = this.world.getComponent(toEntity, ECPosition);
+        if (fromPos && toPos) {
+            const durationMs = options?.durationMs ?? 420;
+            const ghost = this.world.createEntity();
+            const start = fromPos.copy();
+            const end = toPos.copy();
+
+            this.world.addComponent(ghost, new ECPosition(start.x, start.y))
+                .addComponent(ghost, new ECCircle(GRAPH_NODE_RADIUS, ECDrawableStyle.FillAndStroke))
+                .addComponent(ghost, new ECBackgroundColor(undefined, "surface"))
+                .addComponent(ghost, new ECBorderColor(undefined, "primary"))
+                .addComponent(ghost, new ECText(fromId, 13, DEFAULT_CANVAS_FONT_FAMILY))
+                .addComponent(ghost, new ECTextColor(undefined, "primary"))
+                .addComponent(ghost, new ECZOrder(200))
+                .addComponent(ghost, new ECOpacity(delayMs > 0 ? 0 : 1))
+                .addComponent(ghost, new ECMoveTo(start, end, durationMs, Easings.easeInOutCubic, delayMs))
+                .addComponent(ghost, new ECGhostFlight(() => {
+                    this.setEntityHighlighted(toEntity, true);
+                    box.activeKeys.add(`node:${toId}`);
+                }));
+
+            if (delayMs > 0) {
+                this.world.addComponent(ghost, new ECOpacityTransition(0, 1, 70, delayMs));
+            }
+        }
+
+        return delayMs;
+    }
+
     removeVariable(name: string, animate = true): void {
         const existing = this.boxes.get(name);
         if (!existing) return;
@@ -373,6 +528,11 @@ export class Visualizer {
             }
             this.tempBoxNames = [];
             this.layoutMemorySpace(animate);
+        }
+        for (const box of this.boxes.values()) {
+            if (box.graph) {
+                this.clearGraphHighlights(box);
+            }
         }
     }
 
@@ -608,7 +768,11 @@ export class Visualizer {
     applySnapshot(vars: VisualMemoryVar[]): void {
         this.resetScene();
         for (const v of vars) {
-            this.setVariable(v.name, v.value, v.isScalar, v.scopeDepth, v.activePaths, { animate: false });
+            if (v.graph) {
+                this.setGraph(v.name, v.graph, { animate: false });
+            } else {
+                this.setVariable(v.name, v.value, v.isScalar, v.scopeDepth, v.activePaths, { animate: false });
+            }
         }
     }
 
@@ -1158,7 +1322,122 @@ export class Visualizer {
         }
     }
 
+    private buildGraphBox(name: string, snapshot: VisualGraphSnapshot): VMemoryBox {
+        const world = this.world!;
+        const layout = computeForceDirectedLayout(snapshot.nodes, snapshot.edges, {
+            isTree: snapshot.isTree,
+            root: snapshot.root,
+            nodeRadius: GRAPH_NODE_RADIUS,
+        });
+
+        const width = Math.max(180, layout.width + GRAPH_PAD * 2);
+        const height = Math.max(140, layout.height + GRAPH_PAD * 2);
+
+        const containerEntity = world.createEntity();
+        world.addComponent(containerEntity, new ECPosition(0, 0))
+            .addComponent(containerEntity, new ECRectangle(width, height, ECDrawableStyle.FillAndStroke, CONTAINER_RADIUS))
+            .addComponent(containerEntity, new ECBackgroundColor(undefined, "surface"))
+            .addComponent(containerEntity, new ECBorderColor(undefined, "border"))
+            .addComponent(containerEntity, ECAxisAlignedBoundingBox.fromRectangle(width, height))
+            .addComponent(containerEntity, new ECZOrder(0));
+
+        const labelWidth = Math.max(18, Math.ceil(name.length * 7.8 + 4));
+        const labelCenterX = -width * 0.5 + labelWidth * 0.5;
+        const labelCenterY = -height * 0.5 - LABEL_OFFSET_Y;
+        const labelEntity = world.createEntity();
+        world.addComponent(labelEntity, new ECPosition(0, 0))
+            .addComponent(labelEntity, new ECText(name, 12, DEFAULT_CANVAS_FONT_FAMILY, -labelWidth * 0.5, 0, "left"))
+            .addComponent(labelEntity, new ECTextColor(undefined, "textPrimary"))
+            .addComponent(labelEntity, ECAxisAlignedBoundingBox.fromRectangle(labelWidth, LABEL_HEIGHT))
+            .addComponent(labelEntity, new ECZOrder(110));
+
+        const entities: BoxEntityRef[] = [
+            { entity: containerEntity, localX: 0, localY: 0 },
+            { entity: labelEntity, localX: labelCenterX, localY: labelCenterY },
+        ];
+        const nodeMap = new Map<string, Entity>();
+        const edgeMap = new Map<string, Entity>();
+
+        for (const nodeId of snapshot.nodes) {
+            const pos = layout.positions.get(nodeId) ?? new Vector2D(0, 0);
+            const nodeEntity = world.createEntity();
+            world.addComponent(nodeEntity, new ECPosition(pos.x, pos.y))
+                .addComponent(nodeEntity, new ECCircle(GRAPH_NODE_RADIUS, ECDrawableStyle.FillAndStroke))
+                .addComponent(nodeEntity, new ECBackgroundColor(undefined, "surface"))
+                .addComponent(nodeEntity, new ECBorderColor(undefined, "border"))
+                .addComponent(nodeEntity, new ECText(nodeId, 13, DEFAULT_CANVAS_FONT_FAMILY))
+                .addComponent(nodeEntity, new ECTextColor(undefined, "textPrimary"))
+                .addComponent(nodeEntity, new ECZOrder(102));
+            entities.push({ entity: nodeEntity, localX: pos.x, localY: pos.y });
+            nodeMap.set(nodeId, nodeEntity);
+        }
+
+        const directed = !snapshot.bidirectional || snapshot.isTree;
+        for (const edge of snapshot.edges) {
+            const fromEntity = nodeMap.get(edge.from);
+            const toEntity = nodeMap.get(edge.to);
+            if (!fromEntity || !toEntity) continue;
+            const edgeEntity = world.createEntity();
+            world.addComponent(edgeEntity, new ECGraphEdge(fromEntity, toEntity, directed, edge.weight, false, ""))
+                .addComponent(edgeEntity, new ECZOrder(50));
+            entities.push({ entity: edgeEntity, localX: 0, localY: 0 });
+            edgeMap.set(edgeKey(edge.from, edge.to, snapshot.bidirectional), edgeEntity);
+        }
+
+        return {
+            name,
+            label: name,
+            value: null,
+            isScalar: false,
+            scopeDepth: 0,
+            isTemp: false,
+            width,
+            height,
+            worldX: 0,
+            worldY: 0,
+            isNew: true,
+            containerEntity,
+            entities,
+            cellMap: new Map(),
+            slotMap: new Map(),
+            indexEntities: [],
+            activeKeys: new Set(),
+            graph: snapshot,
+            nodeMap,
+            edgeMap,
+        };
+    }
+
+    private findEdgeEntity(box: VMemoryBox, fromId: string, toId: string): Entity | undefined {
+        if (!box.edgeMap || !box.graph) return undefined;
+        return box.edgeMap.get(edgeKey(fromId, toId, box.graph.bidirectional))
+            ?? box.edgeMap.get(edgeKey(fromId, toId, true));
+    }
+
+    private clearGraphHighlights(box: VMemoryBox): void {
+        if (!this.world) return;
+        if (box.nodeMap) {
+            for (const entity of box.nodeMap.values()) {
+                this.setEntityHighlighted(entity, false);
+            }
+        }
+        if (box.edgeMap) {
+            for (const entity of box.edgeMap.values()) {
+                const edge = this.world.getComponent(entity, ECGraphEdge);
+                if (edge) {
+                    edge.highlighted = false;
+                    edge.operationLabel = "";
+                }
+            }
+        }
+        box.activeKeys.clear();
+    }
+
     private clearBoxHighlights(box: VMemoryBox): void {
+        if (box.graph) {
+            this.clearGraphHighlights(box);
+            return;
+        }
         for (const key of box.activeKeys) {
             const cell = box.cellMap.get(key);
             if (cell) {
@@ -1188,4 +1467,18 @@ export class Visualizer {
             this.world.deleteEntities(...list);
         }
     }
+}
+
+function edgeKey(from: string, to: string, bidirectional: boolean): string {
+    return bidirectional ? [from, to].sort().join("\0") : `${from}\0${to}`;
+}
+
+function cloneGraphSnapshot(snapshot: VisualGraphSnapshot): VisualGraphSnapshot {
+    return {
+        bidirectional: snapshot.bidirectional,
+        isTree: snapshot.isTree,
+        root: snapshot.root,
+        nodes: [...snapshot.nodes],
+        edges: snapshot.edges.map(e => (e.weight !== undefined ? { from: e.from, to: e.to, weight: e.weight } : { from: e.from, to: e.to })),
+    };
 }

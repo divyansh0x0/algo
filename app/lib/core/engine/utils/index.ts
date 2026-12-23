@@ -5,3 +5,5 @@ export * from "../../utils/MathUtils";
 export * from "./Color";
 export * from "./Easing";
 export * from "./Lerp";
+export * from "./QuadTree";
+export * from "./forceLayout";

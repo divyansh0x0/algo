@@ -101,3 +101,31 @@ Highest to lowest binding power:
 - `reverse()`
 - `clear()`
 - `indexOf(value)`
+
+## Graph and Tree
+
+- `Graph(startNode?, bidirectional?)` — create an undirected graph by default, and pass `false` for a directed graph.
+  - `addNode(id)`
+  - `addEdge(from, to, weight?)`
+  - `attach(from, neighborsArray, weightsArray?)`
+  - `removeNode(id)`
+  - `removeEdge(from, to)`
+  - `getNeighbors(id)`
+  - `getNodes()`
+  - `hasNode(id)`
+  - `hasEdge(from, to)`
+  - `getWeight(from, to)`
+  - `traverse(from, to, label?)`
+  - `length()`
+- `Tree(root?)` — create a directed tree built on top of `Graph` with its root kept on top.
+  - `setRoot(id)`
+  - `getRoot()`
+  - `addChild(parent, child, weight?)`
+  - `attach(parent, childrenArray, weightsArray?)`
+  - `removeNode(id)`
+  - `getChildren(id)`
+  - `getParent(id)`
+  - `getNodes()`
+  - `hasNode(id)`
+  - `traverse(from, to, label?)`
+  - `length()`

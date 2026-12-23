@@ -295,8 +295,9 @@ describe('YaslCompiler and YaslVM', () => {
             'binary-search': 'Found at index: 4',
             'quick-sort': '[1, 2, 3, 5, 7, 9]',
             'merge-sort': '[1, 2, 3, 5, 7, 8]',
-            'bfs': 'Visit: 4',
-            'dfs': 'Visit: 4',
+            'bfs': 'Visit: E',
+            'dfs': 'Visit: F',
+            'tree-traversal': 'Visit: E',
         };
 
         for (const ex of YASL_EXAMPLES) {

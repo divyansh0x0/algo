@@ -1,6 +1,8 @@
 import { YArrayObj } from "./YArrayObj";
+import { YGraphObj } from "./YGraphObj";
+import { YTreeObj } from "./YTreeObj";
 
-export type YNativeValue = string | boolean | number | YArrayObj | null;
+export type YNativeValue = string | boolean | number | YArrayObj | YGraphObj | YTreeObj | null;
 
 export class YNativeValueWrapper {
     public static NULL = new YNativeValueWrapper(null);
@@ -25,14 +27,28 @@ export class YNativeValueWrapper {
         return this.value instanceof YArrayObj;
     }
 
+    isGraph(): this is { value: YGraphObj } {
+        return this.value instanceof YGraphObj;
+    }
+
+    isTree(): this is { value: YTreeObj } {
+        return this.value instanceof YTreeObj;
+    }
+
     isBoolean(): this is { value: boolean } {
         return typeof this.value === "boolean";
     }
 
     copy(): YNativeValueWrapper {
-        if (!this.isArray())
-            return new YNativeValueWrapper(this.value);
-        else
+        if (this.isArray()) {
             return new YNativeValueWrapper(this.value.copy());
+        }
+        if (this.isGraph()) {
+            return new YNativeValueWrapper(this.value.copy());
+        }
+        if (this.isTree()) {
+            return new YNativeValueWrapper(this.value.copy());
+        }
+        return new YNativeValueWrapper(this.value);
     }
 }

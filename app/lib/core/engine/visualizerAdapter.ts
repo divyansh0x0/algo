@@ -10,13 +10,18 @@ import {
     type YTracerCopyValue,
     type YTracerDeclareVariable,
     type YTracerDecrementVariable,
+    type YTracerGraphTraverse,
+    type YTracerGraphUpdate,
     type YTracerIncrementVariable,
 } from "../yasl/tracer/YTracers";
+import type { YGraphSnapshot } from "../yasl/natives/YGraphObj";
+import type { YTreeSnapshot } from "../yasl/natives/YTreeObj";
 import type {
     ArrayHighlightState,
     FunctionCalloutSpec,
     IndexLinkSpec,
     ValueTarget,
+    VisualGraphSnapshot,
     VisualMemoryVar,
     VisualValueType,
 } from "./visualizer";
@@ -60,6 +65,24 @@ export type VisualCommand =
         index1: number;
         index2: number;
         useTempBox?: boolean;
+        highlights?: ArrayHighlightState[];
+    }
+    | {
+        kind: "setGraph";
+        name: string;
+        snapshot: VisualGraphSnapshot;
+        activeNode?: string;
+        activeEdge?: { from: string; to: string };
+        operationLabel?: string;
+        highlights?: ArrayHighlightState[];
+    }
+    | {
+        kind: "traverseGraph";
+        name: string;
+        from: string;
+        to: string;
+        operation: string;
+        snapshot: VisualGraphSnapshot;
         highlights?: ArrayHighlightState[];
     }
     | {
@@ -130,6 +153,14 @@ function describeCommand(command: VisualCommand, trace: YTracer): string {
             return `Copy ${formatTargetLabel(command.from)} → ${formatTargetLabel(command.to)} (${formatShortVal(command.value)})`;
         case "swapArray":
             return `Call swap(${command.name}, ${command.index1}, ${command.index2})`;
+        case "setGraph": {
+            const label = command.snapshot.isTree ? "Tree" : "Graph";
+            return command.operationLabel
+                ? `${label} ${command.name}.${command.operationLabel}()`
+                : `Set ${label} ${command.name}`;
+        }
+        case "traverseGraph":
+            return `${command.name}: ${command.from} → ${command.to} (${command.operation})`;
         case "highlight": {
             const link = command.indexLink;
             if (!link) return "Highlight";
@@ -215,6 +246,26 @@ function cloneHighlights(state: Map<string, VisualMemoryVar>): ArrayHighlightSta
     return out;
 }
 
+function toVisualGraphSnapshot(snapshot: YGraphSnapshot | YTreeSnapshot, isTree: boolean): VisualGraphSnapshot {
+    return {
+        bidirectional: snapshot.bidirectional,
+        isTree,
+        root: "root" in snapshot ? snapshot.root : null,
+        nodes: [...snapshot.nodes],
+        edges: snapshot.edges.map(e => (e.weight !== undefined ? { from: e.from, to: e.to, weight: e.weight } : { from: e.from, to: e.to })),
+    };
+}
+
+function cloneVisualGraphSnapshot(snapshot: VisualGraphSnapshot): VisualGraphSnapshot {
+    return {
+        bidirectional: snapshot.bidirectional,
+        isTree: snapshot.isTree,
+        root: snapshot.root,
+        nodes: [...snapshot.nodes],
+        edges: snapshot.edges.map(e => (e.weight !== undefined ? { from: e.from, to: e.to, weight: e.weight } : { from: e.from, to: e.to })),
+    };
+}
+
 function cloneVarSnapshots(state: Map<string, VisualMemoryVar>): VisualMemoryVar[] {
     const out: VisualMemoryVar[] = [];
     for (const entry of state.values()) {
@@ -224,6 +275,7 @@ function cloneVarSnapshots(state: Map<string, VisualMemoryVar>): VisualMemoryVar
             isScalar: entry.isScalar,
             scopeDepth: entry.scopeDepth,
             activePaths: entry.activePaths.map(p => [...p]),
+            graph: entry.graph ? cloneVisualGraphSnapshot(entry.graph) : undefined,
         });
     }
     return out;
@@ -233,6 +285,20 @@ export function traceToVisualCommand(trace: YTracer): VisualCommand {
     switch (trace.type) {
         case TracerType.DECLARE_VARIABLE: {
             const decl = trace as YTracerDeclareVariable;
+            if (decl.assigned_value?.isGraph()) {
+                return {
+                    kind: "setGraph",
+                    name: decl.variable_name,
+                    snapshot: toVisualGraphSnapshot(decl.assigned_value.value.getSnapshot(), false),
+                };
+            }
+            if (decl.assigned_value?.isTree()) {
+                return {
+                    kind: "setGraph",
+                    name: decl.variable_name,
+                    snapshot: toVisualGraphSnapshot(decl.assigned_value.value.getSnapshot(), true),
+                };
+            }
             const value = resolveNativeWrapper(decl.assigned_value);
             return {
                 kind: "setVar",
@@ -244,6 +310,20 @@ export function traceToVisualCommand(trace: YTracer): VisualCommand {
         }
         case TracerType.ASSIGN_VARIABLE: {
             const assign = trace as YTracerAssignVariable;
+            if (assign.value.isGraph()) {
+                return {
+                    kind: "setGraph",
+                    name: assign.variable_name,
+                    snapshot: toVisualGraphSnapshot(assign.value.value.getSnapshot(), false),
+                };
+            }
+            if (assign.value.isTree()) {
+                return {
+                    kind: "setGraph",
+                    name: assign.variable_name,
+                    snapshot: toVisualGraphSnapshot(assign.value.value.getSnapshot(), true),
+                };
+            }
             const value = resolveNativeWrapper(assign.value);
             return {
                 kind: "setVar",
@@ -251,6 +331,28 @@ export function traceToVisualCommand(trace: YTracer): VisualCommand {
                 value,
                 isScalar: !Array.isArray(value),
                 scopeDepth: assign.scope_depth ?? 0,
+            };
+        }
+        case TracerType.GRAPH_UPDATE: {
+            const upd = trace as YTracerGraphUpdate;
+            return {
+                kind: "setGraph",
+                name: upd.graph_name,
+                snapshot: toVisualGraphSnapshot(upd.snapshot, upd.is_tree),
+                activeNode: upd.active_node,
+                activeEdge: upd.active_edge ? { ...upd.active_edge } : undefined,
+                operationLabel: upd.operation,
+            };
+        }
+        case TracerType.GRAPH_TRAVERSE: {
+            const tr = trace as YTracerGraphTraverse;
+            return {
+                kind: "traverseGraph",
+                name: tr.graph_name,
+                from: tr.from,
+                to: tr.to,
+                operation: tr.operation,
+                snapshot: toVisualGraphSnapshot(tr.snapshot, tr.is_tree),
             };
         }
         case TracerType.INCREMENT_VARIABLE: {
@@ -481,6 +583,55 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
                 value: raw.value,
                 writeDestination: false,
                 restoreDestinationValue: prevDestValue,
+                highlights: prevHighlights,
+            };
+        } else if (raw.kind === "setGraph") {
+            const prev = current.get(raw.name);
+            clearHighlights(current);
+            if (prev?.graph) {
+                reverseCommand = {
+                    kind: "setGraph",
+                    name: prev.name,
+                    snapshot: cloneVisualGraphSnapshot(prev.graph),
+                    highlights: prevHighlights,
+                };
+            } else {
+                reverseCommand = {
+                    kind: "removeVar",
+                    name: raw.name,
+                    highlights: prevHighlights,
+                };
+            }
+            current.set(raw.name, {
+                name: raw.name,
+                value: null,
+                isScalar: false,
+                scopeDepth: 0,
+                activePaths: [],
+                graph: cloneVisualGraphSnapshot(raw.snapshot),
+            });
+            command = {
+                ...raw,
+                highlights: [],
+            };
+        } else if (raw.kind === "traverseGraph") {
+            clearHighlights(current);
+            current.set(raw.name, {
+                name: raw.name,
+                value: null,
+                isScalar: false,
+                scopeDepth: 0,
+                activePaths: [],
+                graph: cloneVisualGraphSnapshot(raw.snapshot),
+            });
+            command = {
+                ...raw,
+                highlights: [],
+            };
+            reverseCommand = {
+                kind: "setGraph",
+                name: raw.name,
+                snapshot: cloneVisualGraphSnapshot(raw.snapshot),
                 highlights: prevHighlights,
             };
         } else if (raw.kind === "highlight") {

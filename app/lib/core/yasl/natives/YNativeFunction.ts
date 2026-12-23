@@ -1,5 +1,7 @@
 import type { YStdIO } from "../visitors/YStdIO";
 import { YArrayObj } from "./YArrayObj";
+import { YGraphObj } from "./YGraphObj";
+import { YTreeObj } from "./YTreeObj";
 import type { YNativeValue } from "./YNativeValueWrapper";
 import { YNativeValueWrapper } from "./YNativeValueWrapper";
 
@@ -129,6 +131,19 @@ export function createYNativeFunctions(io: YStdIO): Record<string, YNativeFuncti
                 return new YNativeValueWrapper(lo + Math.random() * (hi - lo));
             }
             throw new Error("random expects 0 to 2 arguments");
+        },
+        Graph: (...args: YNativeValueWrapper[]) => {
+            if (args.length > 2) throw new Error("Graph expects 0 to 2 arguments");
+            const startNode = args[0] !== undefined && !args[0].isNull() ? String(args[0].value) : undefined;
+            const bidirectional = args[1] !== undefined && !args[1].isNull()
+                ? Boolean(args[1].value)
+                : true;
+            return new YNativeValueWrapper(new YGraphObj(startNode, bidirectional));
+        },
+        Tree: (...args: YNativeValueWrapper[]) => {
+            if (args.length > 1) throw new Error("Tree expects 0 or 1 argument");
+            const root = args[0] !== undefined && !args[0].isNull() ? String(args[0].value) : undefined;
+            return new YNativeValueWrapper(new YTreeObj(root));
         },
     };
 }

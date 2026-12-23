@@ -1,3 +1,5 @@
+import type { YGraphSnapshot } from "../natives/YGraphObj";
+import type { YTreeSnapshot } from "../natives/YTreeObj";
 import type { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
 import type { YTokenBinaryOp, YTokenUnaryOp } from "../YToken";
 import {
@@ -16,6 +18,8 @@ import {
     type YTracerDeclareVariable,
     type YTracerDecrementVariable,
     type YTracerExitScope,
+    type YTracerGraphTraverse,
+    type YTracerGraphUpdate,
     type YTracerIncrementVariable,
     type YTracerJump,
     type YTracerUnaryOperation,
@@ -265,6 +269,48 @@ export class YTraceList {
         } as YTracerConditionEvaluation);
     }
 
+    emitGraphUpdate(
+        graph_name: string,
+        snapshot: YGraphSnapshot | YTreeSnapshot,
+        is_tree: boolean,
+        operation: string,
+        line: number,
+        active_node?: string,
+        active_edge?: { from: string; to: string },
+    ) {
+        this.emit({
+            type: TracerType.GRAPH_UPDATE,
+            graph_name,
+            snapshot: cloneGraphSnapshot(snapshot),
+            is_tree,
+            operation,
+            active_node,
+            active_edge: active_edge ? { ...active_edge } : undefined,
+            line,
+        } as YTracerGraphUpdate);
+    }
+
+    emitGraphTraverse(
+        graph_name: string,
+        from: string,
+        to: string,
+        operation: string,
+        is_tree: boolean,
+        snapshot: YGraphSnapshot | YTreeSnapshot,
+        line: number,
+    ) {
+        this.emit({
+            type: TracerType.GRAPH_TRAVERSE,
+            graph_name,
+            from,
+            to,
+            operation,
+            is_tree,
+            snapshot: cloneGraphSnapshot(snapshot),
+            line,
+        } as YTracerGraphTraverse);
+    }
+
     setListener(param: (trace: YTracer) => void): void {
         this.listener = param;
     }
@@ -287,4 +333,20 @@ export class YTraceList {
             this.listener(trace);
         }
     }
+}
+
+function cloneGraphSnapshot(snapshot: YGraphSnapshot | YTreeSnapshot): YGraphSnapshot | YTreeSnapshot {
+    const base: YGraphSnapshot = {
+        bidirectional: snapshot.bidirectional,
+        nodes: [...snapshot.nodes],
+        edges: snapshot.edges.map(e => (e.weight !== undefined ? { from: e.from, to: e.to, weight: e.weight } : { from: e.from, to: e.to })),
+    };
+    if ("root" in snapshot) {
+        return {
+            ...base,
+            root: snapshot.root,
+            parents: snapshot.parents.map(([c, p]) => [c, p]),
+        };
+    }
+    return base;
 }

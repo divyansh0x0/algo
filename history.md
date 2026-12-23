@@ -6,6 +6,16 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — YASL Graph and Tree Data Structures with Force-Directed Layout
+- Added `YGraphObj` (`app/lib/core/yasl/natives/YGraphObj.ts`) and `YTreeObj` (`app/lib/core/yasl/natives/YTreeObj.ts`, built on top of `YGraphObj`) with directed and undirected weighted edges, cycle prevention, snapshot export, and restore support.
+- Added `YGraphNativeMethods` and `YTreeNativeMethods`, `isGraph()` and `isTree()` guards on `YNativeValueWrapper.ts`, `Graph()` and `Tree()` constructors in `YNativeFunction.ts`, and public exports in `app/lib/core/yasl/index.ts`.
+- Added `GRAPH_UPDATE` and `GRAPH_TRAVERSE` tracers in `YTracers.ts` and `YTraceList.ts`, and wired `YaslVM.ts` method dispatch, `.length`, and full `stepBack()` undo snapshots for graph and tree mutations.
+- Ported Barnes-Hut `ForceQuadTree` from commit `f47d721` into `app/lib/core/engine/utils/QuadTree.ts` (without DOM `setInterval` and with depth and zero-distance guards) and added deterministic `computeForceDirectedLayout` in `app/lib/core/engine/utils/forceLayout.ts` with no mouse drag and tree roots kept on top.
+- Added `ECGraphEdge` (`app/lib/core/engine/world/components/ECGraphEdge.ts`) and rim-to-rim edge rendering in `ESRender.ts`: no endpoint dots, directed arrowheads, midpoint weight text block drawn above the highlight stroke so highlights never cover weights, and operation text blocks on traversal.
+- Updated `Visualizer` (`visualizer.ts`), `visualizerAdapter.ts`, and `useVisualizerEngine.ts` to render circular nodes, highlight traversed edges, animate circular clone ghosts along edges via `ECMoveTo` and `ECGhostFlight`, and render temp variables alongside graph frames just like arrays.
+- Updated `bfs` and `dfs` examples and added `tree-traversal` in `app/lib/core/yasl/examples.ts`, updated `app/lib/core/yasl/language.md`, and added tests in `tests/yasl/graph.test.ts`, `tests/engine/forceLayout.test.ts`, and `tests/engine/graphVisualizer.test.ts`. Verified `npx vitest run` (34 files, 178 tests), `npx tsc -p .nuxt/tsconfig.app.json --noEmit`, and `npx eslint .`.
+- Fixed `computeForceDirectedLayout` in `app/lib/core/engine/utils/forceLayout.ts` to use `f47d721`-scale physics (`NODE_MASS = 100`, `K_REPL = 1e4`, `K_ATTR = 15`, `MIN_VELOCITY = 0.1`, `maxIterations = 420`) with deterministic seeded starts selecting the lowest-crossing equilibrium so nodes actually move and planar graphs untangle with zero edge crossings. Verified with new crossing test in `tests/engine/forceLayout.test.ts`.
+
 ## 2026-12-23 — Clear Full Playback State When Switching Presets
 - Added `clear()` to `PlaybackController.ts` to stop timers, clear loaded snapshots, reset `currentStep` to `-1`, reset the scene, and notify listeners with empty state (`totalSteps: 0`, `activeLine: null`, `activeSpan: null`, `activeCallout: null`, `hasVisuals: false`).
 - Added `resetCamera()` to `app/lib/core/engine/visualizer.ts` to cancel active camera pans and return camera position to `(0, 0)` without resetting camera during snapshot seeks.

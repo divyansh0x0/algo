@@ -1,8 +1,12 @@
 import { OpCode, type CompiledProgram, type Instruction } from "../compiler/Bytecode";
 import { YArrayObj } from "../natives/YArrayObj";
+import { YGraphObj, type YGraphSnapshot } from "../natives/YGraphObj";
+import { YTreeObj, type YTreeSnapshot } from "../natives/YTreeObj";
 import { createYNativeFunctions, type YNativeFunction } from "../natives/YNativeFunction";
 import { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
 import { YArrayNativeMethods } from "../natives/methods/YArrayNativeMethods";
+import { YGraphNativeMethods } from "../natives/methods/YGraphNativeMethods";
+import { YTreeNativeMethods } from "../natives/methods/YTreeNativeMethods";
 import { YTraceList } from "../tracer/YTraceList";
 import type { ValueOrigin, YTracer } from "../tracer/YTracers";
 import type { YStdIO } from "../visitors/YStdIO";
@@ -50,6 +54,16 @@ interface ArrayUndoRecord {
     prevItems: YNativeValueWrapper[];
 }
 
+interface GraphUndoRecord {
+    graph: YGraphObj;
+    prevSnapshot: YGraphSnapshot;
+}
+
+interface TreeUndoRecord {
+    tree: YTreeObj;
+    prevSnapshot: YTreeSnapshot;
+}
+
 interface UndoEntry {
     prevIp: number;
     prevFlags: VMFlags;
@@ -59,6 +73,8 @@ interface UndoEntry {
     originsPopped: Array<ValueOrigin | null>;
     varChanges: VarUndoRecord[];
     arrayChanges: ArrayUndoRecord[];
+    graphChanges: GraphUndoRecord[];
+    treeChanges: TreeUndoRecord[];
     createdScopeId: number | null;
     removedScopes: VMScope[];
     pushedFrame: boolean;
@@ -107,9 +123,24 @@ const MUTATING_ARRAY_METHODS = new Set([
     "clear",
 ]);
 
+const MUTATING_GRAPH_METHODS = new Set([
+    "addNode",
+    "addEdge",
+    "attach",
+    "removeNode",
+    "removeEdge",
+]);
+
+const MUTATING_TREE_METHODS = new Set([
+    "setRoot",
+    "addChild",
+    "attach",
+    "removeNode",
+]);
+
 function formatValueForWatch(val: YNativeValueWrapper): string {
     if (val.isNull()) return "null";
-    if (val.isArray()) return val.value.toString();
+    if (val.isArray() || val.isGraph() || val.isTree()) return val.value.toString();
     return String(val.value);
 }
 
@@ -277,6 +308,8 @@ export class YaslVM {
             originsPopped: [],
             varChanges: [],
             arrayChanges: [],
+            graphChanges: [],
+            treeChanges: [],
             createdScopeId: null,
             removedScopes: [],
             pushedFrame: false,
@@ -350,6 +383,16 @@ export class YaslVM {
             for (const item of rec.prevItems) {
                 rec.array.push(item);
             }
+        }
+
+        for (let i = undo.graphChanges.length - 1; i >= 0; i--) {
+            const rec = undo.graphChanges[i]!;
+            rec.graph.restoreSnapshot(rec.prevSnapshot);
+        }
+
+        for (let i = undo.treeChanges.length - 1; i >= 0; i--) {
+            const rec = undo.treeChanges[i]!;
+            rec.tree.restoreSnapshot(rec.prevSnapshot);
         }
 
         // Restore call stack
@@ -772,29 +815,53 @@ export class YaslVM {
                     args[i] = this.pop(undo);
                 }
                 const target = this.pop(undo);
-                if (!target.isArray()) {
-                    throw new Error(`Method '${inst.method}' is only supported on arrays`);
-                }
-                if (MUTATING_ARRAY_METHODS.has(inst.method)) {
-                    this.recordArrayState(target.value, undo);
-                }
-                const result = YArrayNativeMethods.call(inst.method, target.value, args, {
+                const methodCtx = {
                     tracer: this.traceList,
                     line,
                     identifier: inst.targetVar,
                     argVars: inst.argVars,
                     argVarLists: inst.argVarLists,
                     argExprs: inst.argExprs,
-                });
-                this.push(result, undo);
-                this.ip++;
-                break;
+                };
+                if (target.isArray()) {
+                    if (MUTATING_ARRAY_METHODS.has(inst.method)) {
+                        this.recordArrayState(target.value, undo);
+                    }
+                    const result = YArrayNativeMethods.call(inst.method, target.value, args, methodCtx);
+                    this.push(result, undo);
+                    this.ip++;
+                    break;
+                }
+                if (target.value instanceof YTreeObj) {
+                    if (MUTATING_TREE_METHODS.has(inst.method)) {
+                        undo.treeChanges.push({ tree: target.value, prevSnapshot: target.value.getSnapshot() });
+                    }
+                    const result = YTreeNativeMethods.call(inst.method, target.value, args, methodCtx);
+                    this.push(result, undo);
+                    this.ip++;
+                    break;
+                }
+                if (target.value instanceof YGraphObj) {
+                    if (MUTATING_GRAPH_METHODS.has(inst.method)) {
+                        undo.graphChanges.push({ graph: target.value, prevSnapshot: target.value.getSnapshot() });
+                    }
+                    const result = YGraphNativeMethods.call(inst.method, target.value, args, methodCtx);
+                    this.push(result, undo);
+                    this.ip++;
+                    break;
+                }
+                throw new Error(`Method '${inst.method}' is only supported on arrays, graphs, and trees`);
             }
 
             case OpCode.GET_PROP: {
                 const target = this.pop(undo);
                 if (target.isArray() && inst.name === "length") {
                     this.push(new YNativeValueWrapper(target.value.length()), undo);
+                    this.ip++;
+                    break;
+                }
+                if ((target.isGraph() || target.isTree()) && inst.name === "length") {
+                    this.push(new YNativeValueWrapper(target.value.size()), undo);
                     this.ip++;
                     break;
                 }

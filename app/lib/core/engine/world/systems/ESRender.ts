@@ -10,6 +10,7 @@ import {
     ECClipRect,
     ECCounterSlide,
     ECDrawableStyle,
+    ECGraphEdge,
     ECOpacity,
     ECPosition,
     ECRectangle,
@@ -171,6 +172,14 @@ export class ESRender implements EntitySystem {
 
         for (let i = 0; i < this.sortedEntities.length; i++) {
             const entity = this.sortedEntities[i]!;
+            const graphEdge = world.getComponent(entity, ECGraphEdge);
+            if (graphEdge) {
+                const selfAlpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
+                if (selfAlpha > 0.01) {
+                    this.renderGraphEdge(graphEdge, world, selfAlpha);
+                }
+                continue;
+            }
             const arrow = world.getComponent(entity, ECBezierArrow);
             if (!arrow) continue;
             const selfAlpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
@@ -200,6 +209,14 @@ export class ESRender implements EntitySystem {
 
         for (let i = 0; i < this.sortedEntities.length; i++) {
             const entity = this.sortedEntities[i]!;
+            const graphEdge = world.getComponent(entity, ECGraphEdge);
+            if (graphEdge) {
+                const selfAlpha = world.getComponent(entity, ECOpacity)?.alpha ?? 1;
+                if (selfAlpha > 0.01) {
+                    this.renderGraphEdge(graphEdge, world, selfAlpha);
+                }
+                continue;
+            }
             const arrow = world.getComponent(entity, ECBezierArrow);
             if (arrow) {
                 const route = routedById.get(entity.id);
@@ -449,6 +466,114 @@ export class ESRender implements EntitySystem {
         }
 
         this.ctx.restore();
+    }
+
+    private renderGraphEdge(edge: ECGraphEdge, world: World, selfAlpha: number): void {
+        const posA = world.getComponent(edge.fromEntity, ECPosition);
+        const posB = world.getComponent(edge.toEntity, ECPosition);
+        if (!posA || !posB) return;
+
+        const alphaA = world.getComponent(edge.fromEntity, ECOpacity)?.alpha ?? 1;
+        const alphaB = world.getComponent(edge.toEntity, ECOpacity)?.alpha ?? 1;
+        const edgeAlpha = Math.min(selfAlpha, alphaA, alphaB);
+        if (edgeAlpha <= 0.01) return;
+
+        const radiusA = world.getComponent(edge.fromEntity, ECCircle)?.radius ?? 0;
+        const radiusB = world.getComponent(edge.toEntity, ECCircle)?.radius ?? 0;
+
+        const dx = posB.x - posA.x;
+        const dy = posB.y - posA.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= radiusA + radiusB + 1) return;
+
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const startX = posA.x + ux * radiusA;
+        const startY = posA.y + uy * radiusA;
+        const endX = posB.x - ux * radiusB;
+        const endY = posB.y - uy * radiusB;
+
+        const strokeColor = edge.highlighted
+            ? ThemeManager.color("primary").hex
+            : ThemeManager.color("border").hex;
+        const lineWidth = edge.highlighted ? edge.lineWidth + 1 : edge.lineWidth;
+
+        this.ctx.save();
+        this.ctx.globalAlpha *= edgeAlpha;
+        this.ctx.strokeStyle = strokeColor;
+        this.ctx.lineWidth = lineWidth;
+        this.ctx.lineCap = "round";
+
+        // Draw the edge line first so highlight never covers the weight or operation text block.
+        this.ctx.beginPath();
+        this.ctx.moveTo(startX, startY);
+        this.ctx.lineTo(endX, endY);
+        this.ctx.stroke();
+
+        // Directed arrowhead on the destination circle rim.
+        if (edge.directed) {
+            const perpX = -uy;
+            const perpY = ux;
+            const headLen = 9;
+            const headHalfWidth = 5;
+            this.ctx.beginPath();
+            this.ctx.moveTo(endX - ux * headLen + perpX * headHalfWidth, endY - uy * headLen + perpY * headHalfWidth);
+            this.ctx.lineTo(endX, endY);
+            this.ctx.lineTo(endX - ux * headLen - perpX * headHalfWidth, endY - uy * headLen - perpY * headHalfWidth);
+            this.ctx.stroke();
+        }
+
+        const midX = (startX + endX) * 0.5;
+        const midY = (startY + endY) * 0.5;
+        const hasWeight = edge.weight !== undefined;
+        const hasOp = edge.highlighted && edge.operationLabel.length > 0;
+
+        // Draw midpoint weight text block on top of the line (never covered by the highlight).
+        if (hasWeight) {
+            this.drawEdgeTextBlock(String(edge.weight), midX, midY, edge.highlighted);
+        }
+
+        // Draw operation text block during traversal without overlapping the weight text block.
+        if (hasOp) {
+            if (hasWeight) {
+                const perpX = -uy;
+                const perpY = ux;
+                const offsetX = midX + perpX * 22;
+                const offsetY = midY + perpY * 22;
+                this.drawEdgeTextBlock(edge.operationLabel, offsetX, offsetY, true);
+            } else {
+                this.drawEdgeTextBlock(edge.operationLabel, midX, midY, true);
+            }
+        }
+
+        this.ctx.restore();
+    }
+
+    private drawEdgeTextBlock(text: string, x: number, y: number, highlighted: boolean): void {
+        const fontSize = 11;
+        this.ctx.font = `${fontSize}px "JetBrains Mono", monospace`;
+        const metrics = typeof this.ctx.measureText === "function" ? this.ctx.measureText(text) : { width: text.length * 7 };
+        const padX = 6;
+        const boxW = Math.max(20, Math.ceil(metrics.width) + padX * 2);
+        const boxH = 18;
+        const left = x - boxW * 0.5;
+        const top = y - boxH * 0.5;
+
+        this.ctx.fillStyle = ThemeManager.color("surface").hex;
+        this.ctx.fillRect(left, top, boxW, boxH);
+
+        this.ctx.strokeStyle = highlighted
+            ? ThemeManager.color("primary").hex
+            : ThemeManager.color("border").hex;
+        this.ctx.lineWidth = 1;
+        this.ctx.strokeRect(left, top, boxW, boxH);
+
+        this.ctx.fillStyle = highlighted
+            ? ThemeManager.color("primary").hex
+            : ThemeManager.color("textPrimary").hex;
+        this.ctx.textAlign = "center";
+        this.ctx.textBaseline = "middle";
+        this.ctx.fillText(text, x, y);
     }
 
     private applyStrokeColor<K extends keyof ThemeStyle>(color: Color | undefined, defaultColor: K): void {

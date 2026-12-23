@@ -108,6 +108,26 @@ export function useVisualizerEngine() {
                     }
                     break;
                 }
+                case 'setGraph': {
+                    focusDelay = visualizer.setGraph(command.name, command.snapshot, {
+                        activeNode: command.activeNode,
+                        activeEdge: command.activeEdge,
+                        operationLabel: command.operationLabel,
+                        focusCamera: true,
+                    });
+                    break;
+                }
+                case 'traverseGraph': {
+                    focusDelay = visualizer.animateGraphTraverse(
+                        command.name,
+                        command.from,
+                        command.to,
+                        command.operation,
+                        command.snapshot,
+                        { focusCamera: true },
+                    );
+                    break;
+                }
                 case 'highlight': {
                     if (command.indexLink) {
                         const targets = [

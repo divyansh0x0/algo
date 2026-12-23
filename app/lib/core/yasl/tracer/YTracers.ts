@@ -6,6 +6,8 @@
  * Each tracer will be used for visualization purpose.
  */
 import type { YNativeValueWrapper } from "../natives/YNativeValueWrapper";
+import type { YGraphSnapshot } from "../natives/YGraphObj";
+import type { YTreeSnapshot } from "../natives/YTreeObj";
 import type { YTokenBinaryOp, YTokenUnaryOp } from "../YToken";
 
 export interface ValueOrigin {
@@ -35,6 +37,9 @@ export enum TracerType {
     ARRAY_READ,
     ARRAY_WRITE,
     ARRAY_SWAP,
+
+    GRAPH_UPDATE,
+    GRAPH_TRAVERSE,
 
     CONDITION_EVALUATION,
     COMPARE,
@@ -167,4 +172,24 @@ export interface YTracerJump extends YTracer {
 export interface YTracerConditionEvaluation extends YTracer {
     type: TracerType.CONDITION_EVALUATION;
     condition_value: boolean;
+}
+
+export interface YTracerGraphUpdate extends YTracer {
+    type: TracerType.GRAPH_UPDATE;
+    graph_name: string;
+    snapshot: YGraphSnapshot | YTreeSnapshot;
+    is_tree: boolean;
+    operation: string;
+    active_node?: string;
+    active_edge?: { from: string; to: string };
+}
+
+export interface YTracerGraphTraverse extends YTracer {
+    type: TracerType.GRAPH_TRAVERSE;
+    graph_name: string;
+    from: string;
+    to: string;
+    operation: string;
+    is_tree: boolean;
+    snapshot: YGraphSnapshot | YTreeSnapshot;
 }

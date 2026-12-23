@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from "vitest";
+import { Visualizer, World } from "../../app/lib/core/engine";
+import { buildVisualSnapshots } from "../../app/lib/core/engine/visualizerAdapter";
+import {
+    ECCircle,
+    ECGhostFlight,
+    ECGraphEdge,
+    ECMoveTo,
+} from "../../app/lib/core/engine/world/components";
+import { compileAndRunYasl } from "../../app/lib/core/yasl/runner";
+
+function createMockCtx(): CanvasRenderingContext2D {
+    const canvas = {
+        width: 800,
+        height: 600,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    } as unknown as HTMLCanvasElement;
+    return {
+        canvas,
+        save: vi.fn(),
+        restore: vi.fn(),
+        clearRect: vi.fn(),
+        translate: vi.fn(),
+        scale: vi.fn(),
+        beginPath: vi.fn(),
+        closePath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        arc: vi.fn(),
+        arcTo: vi.fn(),
+        stroke: vi.fn(),
+        fill: vi.fn(),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        fillText: vi.fn(),
+        clip: vi.fn(),
+        measureText: vi.fn((text: string) => ({ width: text.length * 7 })),
+        globalAlpha: 1,
+        strokeStyle: "",
+        fillStyle: "",
+        lineWidth: 1,
+        lineJoin: "miter",
+        lineCap: "butt",
+        font: "",
+        textAlign: "left",
+        textBaseline: "middle",
+    } as unknown as CanvasRenderingContext2D;
+}
+
+describe("Graph visualization in Visualizer", () => {
+    it("creates circular nodes, rim-to-rim weighted edges, and clone ghost on traversal", () => {
+        const world = new World();
+        const ctx = createMockCtx();
+        const vis = new Visualizer();
+        vis.setScene(world, ctx);
+
+        vis.setGraph("g", {
+            bidirectional: false,
+            isTree: false,
+            nodes: ["A", "B", "C"],
+            edges: [
+                { from: "A", to: "B", weight: 5 },
+                { from: "B", to: "C" },
+            ],
+        }, { animate: false });
+
+        const entities = world.getEntities();
+        const circles = entities.filter(e => world.entityHas(e, ECCircle));
+        const edges = entities.filter(e => world.entityHas(e, ECGraphEdge));
+        expect(circles).toHaveLength(3);
+        expect(edges).toHaveLength(2);
+
+        const abEdge = edges.map(e => world.getComponent(e, ECGraphEdge)!).find(e => e.weight === 5);
+        expect(abEdge).toBeDefined();
+        expect(abEdge!.directed).toBe(true);
+        expect(abEdge!.highlighted).toBe(false);
+
+        vis.animateGraphTraverse("g", "A", "B", "visit");
+        expect(abEdge!.highlighted).toBe(true);
+        expect(abEdge!.operationLabel).toBe("visit");
+
+        const ghosts = world.getEntities().filter(e => world.entityHas(e, ECGhostFlight));
+        expect(ghosts).toHaveLength(1);
+        expect(world.entityHas(ghosts[0]!, ECCircle)).toBe(true);
+        expect(world.entityHas(ghosts[0]!, ECMoveTo)).toBe(true);
+
+        // Rendering should draw weight text block after stroke and not throw.
+        world.update(16);
+        expect(ctx.fillText).toHaveBeenCalledWith("5", expect.any(Number), expect.any(Number));
+        expect(ctx.fillText).toHaveBeenCalledWith("visit", expect.any(Number), expect.any(Number));
+
+        // Temp variables render alongside the graph frame.
+        vis.setVariable("tmpNode", "B", true, 1, [[]], { isTemp: true, animate: false });
+        expect(vis.getVariableNames()).toContain("g");
+        expect(vis.getVariableNames()).toContain("tmpNode");
+
+        vis.resetScene();
+        expect(world.getEntities()).toHaveLength(0);
+    });
+
+    it("builds visual snapshots with graph commands and temp variables", () => {
+        const res = compileAndRunYasl(`
+let g = Graph("A")
+g.addEdge("A", "B", 3)
+let curr = "A"
+g.traverse("A", "B", "visit")
+`);
+        expect(res.hasErrors).toBe(false);
+        const snapshots = buildVisualSnapshots(res.traces);
+        expect(snapshots.some(s => s.command.kind === "setGraph")).toBe(true);
+        expect(snapshots.some(s => s.command.kind === "traverseGraph")).toBe(true);
+        expect(snapshots.some(s => s.vars.some(v => v.name === "curr"))).toBe(true);
+    });
+});

@@ -173,20 +173,25 @@ print(arr)`,
     {
         id: "bfs",
         name: "BFS (Graph)",
-        description: "Visit graph nodes level by level using a queue array.",
-        code: `let graph = [[1, 2], [0, 3], [0, 3], [1, 2, 4], [3]]
-let visited = [false, false, false, false, false]
-let queue = [0]
-visited[0] = true
+        description: "Visit graph nodes level by level using Graph and a queue array.",
+        code: `let g = Graph("A")
+g.attach("A", ["B", "C"], [4, 2])
+g.attach("B", ["D"], [5])
+g.attach("C", ["D", "E"], [1, 7])
+
+let visited = []
+let queue = ["A"]
+visited.push("A")
 
 while (queue.length() > 0) {
     let node = queue.remove(0)
     print("Visit:", node)
-    let neighbors = graph[node]
+    let neighbors = g.getNeighbors(node)
     for (let i = 0; i < neighbors.length(); i++) {
         let next = neighbors[i]
-        if (!visited[next]) {
-            visited[next] = true
+        if (visited.indexOf(next) == -1) {
+            g.traverse(node, next, "visit")
+            visited.push(next)
             queue.push(next)
         }
     }
@@ -195,22 +200,48 @@ while (queue.length() > 0) {
     {
         id: "dfs",
         name: "DFS (Graph)",
-        description: "Explore each branch as far as possible before backtracking.",
-        code: `let graph = [[1, 2], [0, 3], [0, 3], [1, 2, 4], [3]]
-let visited = [false, false, false, false, false]
+        description: "Explore each branch of a directed graph as far as possible before backtracking.",
+        code: `let g = Graph("A", false)
+g.attach("A", ["B", "C"])
+g.attach("B", ["D", "E"])
+g.attach("C", ["F"])
+
+let visited = []
 
 fn dfs(node) {
-    visited[node] = true
+    visited.push(node)
     print("Visit:", node)
-    let neighbors = graph[node]
+    let neighbors = g.getNeighbors(node)
     for (let i = 0; i < neighbors.length(); i++) {
         let next = neighbors[i]
-        if (!visited[next]) {
+        if (visited.indexOf(next) == -1) {
+            g.traverse(node, next, "dfs")
             dfs(next)
         }
     }
 }
 
-dfs(0)`,
+dfs("A")`,
+    },
+    {
+        id: "tree-traversal",
+        name: "Tree Traversal",
+        description: "Build a tree with its root on top and walk from parent to child.",
+        code: `let t = Tree("R")
+t.attach("R", ["A", "B"])
+t.attach("A", ["C", "D"])
+t.attach("B", ["E"])
+
+fn walk(node) {
+    print("Visit:", node)
+    let children = t.getChildren(node)
+    for (let i = 0; i < children.length(); i++) {
+        let child = children[i]
+        t.traverse(node, child, "down")
+        walk(child)
+    }
+}
+
+walk(t.getRoot())`,
     },
 ];

@@ -14,4 +14,5 @@ export * from "./ECClipRect";
 export * from "./ECCounterSlide";
 export * from "./ECGhostFlight";
 export * from "./ECBezierArrow";
+export * from "./ECGraphEdge";
 export * from "./ECOpacity";
