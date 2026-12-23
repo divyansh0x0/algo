@@ -1,4 +1,4 @@
-import { MathUtils } from "./MathUtils";
+import { MathUtils } from "../../utils/MathUtils";
 
 export interface RGBA {
     r: number;

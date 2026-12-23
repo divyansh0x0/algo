@@ -37,6 +37,25 @@ export class DocumentModel {
         return this.lineTable.getLineCount();
     }
 
+    getLineStart(line: number): number {
+        return this.lineTable.getLineStart(line);
+    }
+
+    getLineEnd(line: number): number {
+        return this.lineTable.getLineEnd(line);
+    }
+
+    getLineRange(line: number): { start: number; end: number } {
+        return {
+            start: this.lineTable.getLineStart(line),
+            end: this.lineTable.getLineEnd(line),
+        };
+    }
+
+    findLineNumber(offset: number): number {
+        return this.lineTable.findLineNumber(offset);
+    }
+
     getLineAndColumn(offset: number): EditorPosition {
         return this.lineTable.getLineAndColumn(offset);
     }

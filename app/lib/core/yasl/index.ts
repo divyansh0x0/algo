@@ -7,3 +7,4 @@ export * from "./parser/YParserError";
 export * from "./parser/YHelpers";
 export * from "./YTypeChecker";
 export * from "./YNodeFactory";
+export * from "./runner";

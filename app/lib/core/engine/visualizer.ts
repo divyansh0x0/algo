@@ -1,4 +1,3 @@
-import type { YNativeValueWrapper } from "../yasl";
 import {
     DEFAULT_CANVAS_FONT_FAMILY,
     ECAxisAlignedBoundingBox,
@@ -17,16 +16,20 @@ import { ERCamera, ERMouse } from "./world/resources";
 import { ESCamera, ESMoveTo, ESStackLayout, KinematicsSystem, ESRender, TransitionSystem } from "./world/systems";
 import type { World } from "./world/World";
 
-type VValueType = null | boolean | string | number | VValueType[];
+export type VisualValueType = null | boolean | string | number | VisualValueType[];
+
+export interface VisualArraySnapshot {
+    name: string;
+    values: VisualValueType[];
+    activeIndices: number[];
+}
 
 const CELL_SIZE = 100;
 const CELL_SPACING = 10;
 const INDEX_OFFSET_Y = CELL_SIZE / 2 + 18;
 
-// Visual array
 interface VObject {
     spawn(): void;
-
     kill(): void;
 }
 
@@ -37,7 +40,12 @@ class VArray implements VObject {
     private activeIndices: number[] = [];
     private stackLayout?: ECStackLayout;
 
-    constructor(private internalArr: VValueType[], private world: World, private name = "unknown") {
+    constructor(
+        private internalArr: VisualValueType[],
+        private world: World,
+        private name = "unknown",
+        private initialActiveIndices: number[] = [],
+    ) {
     }
 
     spawn(): void {
@@ -50,14 +58,14 @@ class VArray implements VObject {
         let slotX = -totalWidth / 2 + CELL_SIZE / 2;
 
         for (let i = 0; i < this.internalArr.length; i++) {
-            const el = this.internalArr[i]!;
+            const el = this.internalArr[i];
             const elEntity = this.world.createEntity();
             this.world.addComponent(elEntity, new ECPosition(slotX, 0))
                 .addComponent(elEntity, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke))
                 .addComponent(elEntity, new ECBackgroundColor(undefined, "surface"))
                 .addComponent(elEntity, new ECBorderColor(undefined, "border"))
                 .addComponent(elEntity, ECAxisAlignedBoundingBox.fromRectangle(CELL_SIZE, CELL_SIZE))
-                .addComponent(elEntity, new ECText(el.toString(), 20, DEFAULT_CANVAS_FONT_FAMILY))
+                .addComponent(elEntity, new ECText(el === null || el === undefined ? "null" : String(el), 20, DEFAULT_CANVAS_FONT_FAMILY))
                 .addComponent(elEntity, new ECTextColor(undefined, "textPrimary"));
 
             this.stackLayout.add(elEntity);
@@ -71,6 +79,14 @@ class VArray implements VObject {
             this.children.push(indexEntity);
 
             slotX += CELL_SIZE + CELL_SPACING;
+        }
+
+        for (const idx of this.initialActiveIndices) {
+            const entity = this.itemEntities[idx];
+            if (entity !== undefined) {
+                this.setHighlighted(entity, true);
+                this.activeIndices.push(idx);
+            }
         }
     }
 
@@ -116,21 +132,11 @@ class VArray implements VObject {
     }
 }
 
-function resolveYASLArray(arr: YNativeValueWrapper[]): VValueType[] {
-    const resolvedArr: VValueType[] = [];
-
-    for (const el of arr) {
-        if (!el.isArray()) resolvedArr.push(el.value as VValueType);
-        else resolvedArr.push(resolveYASLArray(el.value.getArray()));
-    }
-    return resolvedArr;
-}
-
 export class Visualizer {
     private world?: World;
     private vobjects = new Map<string, VObject>();
 
-    setScene(world: World, ctx: CanvasRenderingContext2D) {
+    setScene(world: World, ctx: CanvasRenderingContext2D): void {
         this.world = world;
 
         world.addSystem(new ESRender(ctx));
@@ -144,21 +150,25 @@ export class Visualizer {
         world.addResource(new ERMouse(ctx));
     }
 
-    addArray(name: string, arr: YNativeValueWrapper[]) {
+    addArray(name: string, values: VisualValueType[], activeIndices: number[] = []): void {
         if (!this.world) {
             return;
         }
-        const vArr: VValueType[] = resolveYASLArray(arr);
-
-        const vArrObj = new VArray(vArr, this.world, name);
+        const vArrObj = new VArray(values, this.world, name, activeIndices);
         this.insertObj(name, vArrObj);
+    }
+
+    applySnapshot(arrays: VisualArraySnapshot[]): void {
+        this.resetScene();
+        for (const arr of arrays) {
+            this.addArray(arr.name, arr.values, arr.activeIndices);
+        }
     }
 
     resetScene(): void {
         for (const value of this.vobjects.values()) {
             value.kill();
         }
-
         this.vobjects.clear();
         this.world?.clearAllEntities();
     }
@@ -172,7 +182,7 @@ export class Visualizer {
         }
     }
 
-    private insertObj(name: string, obj: VObject) {
+    private insertObj(name: string, obj: VObject): void {
         if (this.vobjects.has(name)) {
             this.vobjects.get(name)?.kill();
         }

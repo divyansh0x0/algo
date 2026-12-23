@@ -1,25 +1,35 @@
-import { StringifyTokenType, YLexer } from "../../yasl";
 import type { EditorPosition } from "../EditorPosition";
 import type { EditorModel } from "../model/EditorModel";
-import EditorPresenter from "../presenter/EditorPresenter";
+import type EditorPresenter from "../presenter/EditorPresenter";
 import { FontService } from "../services/FontService";
+import { PlainTextHighlighter, type SyntaxHighlighter } from "../services/SyntaxHighlighter";
 
 type MouseEventHandler = (event: MouseEvent) => void;
 type KeyboardEventHandler = (event: KeyboardEvent) => void;
 
+export interface EditorViewOptions {
+    highlighter?: SyntaxHighlighter;
+    presenterFactory?: (view: EditorView) => EditorPresenter;
+}
+
 export class EditorView {
-    private presenter: EditorPresenter;
+    private presenter: EditorPresenter | null = null;
+    private readonly highlighter: SyntaxHighlighter;
     private readonly textLayer: HTMLDivElement;
     private readonly caretEl: HTMLDivElement;
     private readonly gutter: HTMLDivElement;
     private fontservice: FontService;
     private readonly activeRowElement: HTMLDivElement;
+    private readonly traceRowElement: HTMLDivElement;
     private readonly selectionEl: HTMLDivElement;
     private readonly inputDetectorEl: HTMLInputElement;
     private readonly handleScrollBound: () => void;
     private lastModel: EditorModel | null = null;
+    private highlightedLine: number | null = null;
 
-    constructor(private container: HTMLElement) {
+    constructor(private container: HTMLElement, options: EditorViewOptions = {}) {
+        this.highlighter = options.highlighter ?? new PlainTextHighlighter();
+
         const documentWrapper = document.createElement("div");
         documentWrapper.style.position = "relative";
 
@@ -27,6 +37,7 @@ export class EditorView {
         this.textLayer = document.createElement("div");
         this.gutter = document.createElement("div");
         this.activeRowElement = document.createElement("div");
+        this.traceRowElement = document.createElement("div");
         this.selectionEl = document.createElement("div");
         this.inputDetectorEl = document.createElement("input");
 
@@ -39,12 +50,14 @@ export class EditorView {
 
         this.inputDetectorEl.classList.add("yl-editor-input-detector");
         documentWrapper.append(this.caretEl, this.selectionEl, this.textLayer, this.inputDetectorEl);
-        this.container.append(this.gutter, documentWrapper, this.activeRowElement);
+        this.container.append(this.gutter, documentWrapper, this.activeRowElement, this.traceRowElement);
 
         this.gutter.classList.add("yl-editor-number-gutter");
         this.caretEl.classList.add("yl-caret");
         this.container.classList.add("yl-editor-wrapper");
         this.activeRowElement.classList.add("yl-document-active-row-marker");
+        this.traceRowElement.classList.add("yl-document-trace-row-marker");
+        this.traceRowElement.style.display = "none";
         this.textLayer.classList.add("yl-text-layer");
         this.selectionEl.classList.add("yl-selection-container");
         documentWrapper.classList.add("yl-document-wrapper");
@@ -59,7 +72,22 @@ export class EditorView {
         this.fontservice = new FontService(container);
         this.fontservice.init();
 
-        this.presenter = new EditorPresenter(this);
+        if (options.presenterFactory) {
+            this.presenter = options.presenterFactory(this);
+        }
+    }
+
+    attachPresenter(presenter: EditorPresenter): void {
+        this.presenter = presenter;
+    }
+
+    setHighlightedLine(line: number | null): void {
+        this.highlightedLine = line;
+        if (this.lastModel) {
+            this.syncOverlays(this.lastModel);
+        } else {
+            this.traceRowElement.style.display = "none";
+        }
     }
 
     onKeyDown(handler: KeyboardEventHandler): void {
@@ -96,11 +124,10 @@ export class EditorView {
             rowEl.className = i === caretPos.line ? "yl-document-row active" : "yl-document-row";
             rowEl.style.height = `${charHeight}px`;
 
-            const lexer = new YLexer(line, true);
-            for (const token of lexer.getTokens()) {
+            for (const token of this.highlighter.tokenizeLine(line)) {
                 const span = document.createElement("span");
-                span.className = StringifyTokenType(token.type);
-                span.textContent = token.lexeme;
+                span.className = token.kind;
+                span.textContent = token.text;
                 rowEl.appendChild(span);
             }
             textFragment.appendChild(rowEl);
@@ -143,6 +170,14 @@ export class EditorView {
 
         this.activeRowElement.style.top = `${caretTop}px`;
         this.activeRowElement.style.height = `${charHeight}px`;
+
+        if (this.highlightedLine !== null && this.highlightedLine >= 0 && this.highlightedLine < doc.getLineCount()) {
+            this.traceRowElement.style.display = "block";
+            this.traceRowElement.style.top = `${charHeight * this.highlightedLine - scrollTop}px`;
+            this.traceRowElement.style.height = `${charHeight}px`;
+        } else {
+            this.traceRowElement.style.display = "none";
+        }
 
         this.gutter.style.transform = `translateY(${-scrollTop}px)`;
 
@@ -187,11 +222,11 @@ export class EditorView {
     }
 
     getCode(): string {
-        return this.presenter.getCode();
+        return this.presenter?.getCode() ?? "";
     }
 
     setCode(code: string): void {
-        this.presenter.setCode(code);
+        this.presenter?.setCode(code);
     }
 
     getEditorPosition(x: number, y: number): EditorPosition {
@@ -207,7 +242,7 @@ export class EditorView {
         this.textLayer.removeEventListener("scroll", this.handleScrollBound);
         this.inputDetectorEl.onkeydown = null;
         this.textLayer.onmousedown = null;
-        this.presenter.dispose();
+        this.presenter?.dispose();
         this.fontservice.dispose();
     }
 }

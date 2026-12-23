@@ -19,7 +19,7 @@ export class EOpIndent implements EditorOperation {
         for (const row of sortedDesc) {
             const count = this.spacesPerRow?.get(row) ?? this.tabSize;
             if (count <= 0) continue;
-            const offset = model.doc.getLineTable().getLineStart(row);
+            const offset = model.doc.getLineStart(row);
             model.doc.insertText(offset, " ".repeat(count));
         }
     }

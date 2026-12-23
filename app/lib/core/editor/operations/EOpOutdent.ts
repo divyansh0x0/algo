@@ -22,7 +22,7 @@ export class EOpOutdent implements EditorOperation {
         const sortedDesc = [...this.rows].sort((a, b) => b - a);
 
         for (const row of sortedDesc) {
-            const lineStart = model.doc.getLineTable().getLineStart(row);
+            const lineStart = model.doc.getLineStart(row);
             const lineText = model.doc.getLineText(row);
             const limit = this.exactCounts?.get(row) ?? this.tabSize;
 

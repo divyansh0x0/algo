@@ -4,9 +4,7 @@ export * from "./ECVelocity";
 export * from "./ECPosition";
 export * from "./EntityComponent";
 export * from "./ECTransition";
-export * from "./ECGroupMember"
-export * from "./ECStackLayout"
-export * from "./ECDraggable";
+export * from "./ECStackLayout";
 export * from "./ECLayoutGroup";
-export  * from "./ECText"
-export * from "./ECAxisAlignedBoundingBox"
+export * from "./ECText";
+export * from "./ECAxisAlignedBoundingBox";

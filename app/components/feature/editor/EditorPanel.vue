@@ -1,26 +1,30 @@
 <script lang="ts" setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import EditorPresenter from '../../../lib/core/editor/presenter/EditorPresenter';
+import { YaslSyntaxHighlighter } from '../../../lib/core/editor/services/YaslSyntaxHighlighter';
 import { EditorView } from '../../../lib/core/editor/view/EditorView';
+import { compileAndRunYasl } from '../../../lib/core/yasl/runner';
 import type { YTracer } from '../../../lib/core/yasl/tracer/YTracers';
-import { YLexer, YParser, YTokenType } from '../../../lib/core/yasl';
-import type { LexerError } from '../../../lib/core/yasl/parser/YLexer';
-import { TracerVisitor } from '../../../lib/core/yasl/visitors/TracerVisitor';
 import SplitPane from '../../ui/SplitPane.vue';
 import EditorToolbar from './EditorToolbar.vue';
 import EditorConsole, { type ConsoleLogEntry } from './EditorConsole.vue';
 
 const props = defineProps({
-    onRunComplete: {
-        type: Function as PropType<(traces: YTracer[]) => void>,
-        required: false,
-        default: null,
-    },
     code: {
         type: String,
         required: false,
         default: '// Write your code here',
     },
+    activeLine: {
+        type: Number as PropType<number | null>,
+        required: false,
+        default: null,
+    },
 });
+
+const emit = defineEmits<{
+    (e: 'run-complete', traces: YTracer[]): void;
+}>();
 
 const editorEl = ref<HTMLDivElement | null>(null);
 const consoleLogs = ref<ConsoleLogEntry[]>([]);
@@ -28,8 +32,12 @@ let editorView: EditorView | null = null;
 
 onMounted(() => {
     if (!editorEl.value) return;
-    editorView = new EditorView(editorEl.value);
+    editorView = new EditorView(editorEl.value, {
+        highlighter: new YaslSyntaxHighlighter(),
+        presenterFactory: (view) => new EditorPresenter(view),
+    });
     setCode(props.code);
+    editorView.setHighlightedLine(props.activeLine);
 });
 
 onBeforeUnmount(() => {
@@ -44,6 +52,9 @@ function setCode(newCode: string) {
 }
 
 watch(() => props.code, setCode);
+watch(() => props.activeLine, (line) => {
+    editorView?.setHighlightedLine(line);
+});
 
 function pushLog(text: string, level: 'info' | 'error' = 'info') {
     consoleLogs.value.push({
@@ -63,56 +74,30 @@ function runCode() {
     const code = editorView.getCode();
     clearLogs();
 
-    if (code.trim() === '') {
-        props.onRunComplete?.([]);
-        return;
+    const result = compileAndRunYasl(code);
+    for (const entry of result.logs) {
+        pushLog(entry.text, entry.level);
     }
-
-    const lexer = new YLexer(code);
-    const tokens = lexer.getTokens();
-    const lexerErrors = tokens.filter(token => token.type === YTokenType.ERROR);
-    for (const token of lexerErrors) {
-        const err = token.literal as LexerError | null;
-        if (err && typeof err === 'object') {
-            pushLog(`Line ${err.line + 1}:${err.column + 1} — ${err.message}`, 'error');
-        } else {
-            pushLog(`Invalid token '${token.lexeme}'`, 'error');
-        }
-    }
-
-    const parser = new YParser(tokens, lexer.getLineMap());
-    const parsingErrors = parser.getErrors();
-    for (const error of parsingErrors) {
-        pushLog(`Line ${error.start_line + 1}:${error.start_col + 1} — ${error.message}`, 'error');
-    }
-    if (lexerErrors.length > 0 || parsingErrors.length > 0) {
-        props.onRunComplete?.([]);
-        return;
-    }
-
-    const visitor = new TracerVisitor(lexer.getLineMap());
-    const statements = parser.getProgram().getStatements();
-    const traces: YTracer[] = [];
-    visitor.addTraceListener((trace) => traces.push(trace));
-    visitor.setStdOut((outputStr) => {
-        pushLog(outputStr, 'info');
-    });
-
-    try {
-        for (const statement of statements) {
-            statement.accept(visitor);
-        }
-    } catch (error) {
-        pushLog(error instanceof Error ? error.message : String(error), 'error');
-    }
-
-    props.onRunComplete?.(traces);
+    emit('run-complete', result.traces);
 }
 </script>
 
 <template>
     <div class="editor-panel">
-        <EditorToolbar @run="runCode" />
+        <EditorToolbar @run="runCode">
+            <template #playback>
+                <slot name="playback" />
+            </template>
+            <template #speed>
+                <slot name="speed" />
+            </template>
+            <template #settings>
+                <slot name="settings" />
+            </template>
+            <template #extra>
+                <slot name="extra" />
+            </template>
+        </EditorToolbar>
 
         <div class="editor-body">
             <SplitPane

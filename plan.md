@@ -348,30 +348,30 @@ Build safety nets before rewriting data structures and adding a VM.
 Clean module boundaries make every later feature small and easy to test.
 
 ### Playback Controller
-- [ ] Ask the user how to structure `app/composables/useVisualizerEngine.ts` since it coordinates the UI side outside ECS, YASL, and Editor.
-- [ ] Move trace replay state and timer out of `app/pages/index.vue` into `app/composables/useVisualizerEngine.ts`.
-- [ ] Support Play, Pause, Resume, Step Forward, Step Back, Jump to Step, Reset, and Speed control.
-- [ ] Show current step number, total steps, and highlight the active line in the editor while stepping.
-- [ ] Guard `traceReceiver` against non-array object values and unknown trace types.
+- [x] Ask the user how to structure `app/composables/useVisualizerEngine.ts` since it coordinates the UI side outside ECS, YASL, and Editor.
+- [x] Move trace replay state and timer out of `app/pages/index.vue` into `app/composables/useVisualizerEngine.ts`.
+- [x] Support Play, Pause, Resume, Step Forward, Step Back, Jump to Step, Reset, and Speed control.
+- [x] Show current step number, total steps, and highlight the active line in the editor while stepping.
+- [x] Guard `traceReceiver` against non-array object values and unknown trace types.
 
 ### Clear Module Boundaries
-- [ ] Inject `EditorPresenter` and a pluggable `SyntaxHighlighter` interface into `EditorView` instead of constructing `EditorPresenter` and `YLexer` inside the view.
-- [ ] Move `MathUtils` (and shared `binarySearch`) into `app/lib/core/utils/` so Editor and YASL stop importing from Engine.
-- [ ] Add `DocumentModel` helper methods so `EditorPresenter` never calls `getLineTable()` directly.
-- [ ] Extract a small `app/lib/core/engine/visualizerAdapter.ts` (outside pure ECS) so `Visualizer` only receives plain visual commands and data arrays, never `YNativeValueWrapper`.
-- [ ] Create a single `compileAndRunYasl` service so `EditorPanel.vue` only displays text and output.
-- [ ] Wire `YStdIO` interface into `TracerVisitor` and `YNativeFunctions` so stdout and future stdin share one contract.
+- [x] Inject `EditorPresenter` and a pluggable `SyntaxHighlighter` interface into `EditorView` instead of constructing `EditorPresenter` and `YLexer` inside the view.
+- [x] Move `MathUtils` (and shared `binarySearch`) into `app/lib/core/utils/` so Editor and YASL stop importing from Engine.
+- [x] Add `DocumentModel` helper methods so `EditorPresenter` never calls `getLineTable()` directly.
+- [x] Extract a small `app/lib/core/engine/visualizerAdapter.ts` (outside pure ECS) so `Visualizer` only receives plain visual commands and data arrays, never `YNativeValueWrapper`.
+- [x] Create a single `compileAndRunYasl` service so `EditorPanel.vue` only displays text and output.
+- [x] Wire `YStdIO` interface into `TracerVisitor` and `YNativeFunctions` so stdout and future stdin share one contract.
 
 ### Decide and Finish Stubs
-- [ ] Move `Keymap` class out of `KeybindingService.ts` into `app/lib/core/editor/services/events/keys/Keymap.ts`.
-- [ ] Wire `app/lib/core/engine/events.ts` with a tiny typed event emitter for scene and playback events (delete if unnecessary).
-- [ ] Build ECS tag helpers in `app/lib/core/engine/world/tags/Tags.ts` when tags are needed; delete the empty file until then.
-- [ ] Build `app/lib/core/editor/view/ReplView.ts` on top of the runner when REPL mode starts; delete the empty file until then.
-- [ ] Move legacy graph code (`graph.ts`, `GraphBuilder.ts`, `QuadTree.ts`) into an experimental folder; delete unused parts until graph visuals start.
-- [ ] Remove unused `app/lib/core/yasl/parser/BinarySearch.ts` once shared binary search lives in `app/lib/core/utils/`.
-- [ ] Remove unused `ECDraggable.ts` and `ECGroupMember.ts` until dragging and grouping systems need them.
-- [ ] Standardize import paths across `app/lib/core/` (relative paths inside core so standalone tests never need Nuxt aliases).
-- [ ] Check `app/lib/core/yasl/index.ts` exports so callers get one clean public entry point.
+- [x] Move `Keymap` class out of `KeybindingService.ts` into `app/lib/core/editor/services/events/keys/Keymap.ts`.
+- [x] Wire `app/lib/core/engine/events.ts` with a tiny typed event emitter for scene and playback events (delete if unnecessary).
+- [x] Build ECS tag helpers in `app/lib/core/engine/world/tags/Tags.ts` when tags are needed; delete the empty file until then.
+- [x] Build `app/lib/core/editor/view/ReplView.ts` on top of the runner when REPL mode starts; delete the empty file until then.
+- [x] Move legacy graph code (`graph.ts`, `GraphBuilder.ts`, `QuadTree.ts`) into an experimental folder; delete unused parts until graph visuals start.
+- [x] Remove unused `app/lib/core/yasl/parser/BinarySearch.ts` once shared binary search lives in `app/lib/core/utils/`.
+- [x] Remove unused `ECDraggable.ts` and `ECGroupMember.ts` until dragging and grouping systems need them.
+- [x] Standardize import paths across `app/lib/core/` (relative paths inside core so standalone tests never need Nuxt aliases).
+- [x] Check `app/lib/core/yasl/index.ts` exports so callers get one clean public entry point.
 
 ---
 

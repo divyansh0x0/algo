@@ -1,3 +1,4 @@
+import { findFloorIndex } from "../../utils/binarySearch";
 import type { EditorPosition } from "../EditorPosition";
 
 export class EditorLineTable {
@@ -38,19 +39,9 @@ export class EditorLineTable {
         }
         return this.lineStarts[line]!;
     }
-    // Binary search
     findLineNumber(offset: number): number {
         if (offset <= 0) return 0;
-        let low = 0, high = this.lineStarts.length - 1;
-        while (low <= high) {
-            const mid = (low + high) >> 1;
-            if (this.lineStarts[mid]! > offset) {
-                high = mid - 1;
-            } else {
-                low = mid + 1;
-            }
-        }
-        return Math.max(0, low - 1);
+        return findFloorIndex(this.lineStarts, offset);
     }
     getLineCount(): number {
         return this.lineStarts.length;

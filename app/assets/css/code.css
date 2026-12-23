@@ -124,6 +124,15 @@
     background-color: var(--yasl-row-active-bg);
 }
 
+.yl-document-trace-row-marker {
+    width: 100%;
+    left: 0;
+    position: absolute;
+    pointer-events: none;
+    touch-action: none;
+    background-color: var(--accent-soft, rgba(37, 99, 235, 0.12));
+}
+
 .yl-editor-input-detector {
     position: absolute;
     top: 0;

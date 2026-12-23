@@ -1,4 +1,4 @@
-import { MathUtils } from "../../engine/utils";
+import { MathUtils } from "../../utils/MathUtils";
 import type { EditorPosition } from "../EditorPosition";
 import { DocumentModel } from "../model/DocumentModel";
 import { EditorModel } from "../model/EditorModel";
@@ -81,9 +81,7 @@ class EditorPresenter {
         const maxLine = Math.max(0, lineCount - 1);
         position.line = MathUtils.clamp(position.line, 0, maxLine);
 
-        const lineTable = this.model.doc.getLineTable();
-        const lineStart = lineTable.getLineStart(position.line);
-        const lineEnd = lineTable.getLineEnd(position.line);
+        const { start: lineStart, end: lineEnd } = this.model.doc.getLineRange(position.line);
         const maxCol = Math.max(0, lineEnd - lineStart);
         position.column = MathUtils.clamp(position.column, 0, maxCol);
     }
@@ -207,11 +205,10 @@ class EditorPresenter {
 
     private moveCaretToLineEdge(end: boolean): void {
         const doc = this.model.doc;
-        const lineTable = doc.getLineTable();
         for (let i = 0; i < this.model.carets.length; i++) {
             const caret = this.model.carets[i]!;
             const { line } = doc.getLineAndColumn(caret);
-            this.model.carets[i] = end ? lineTable.getLineEnd(line) : lineTable.getLineStart(line);
+            this.model.carets[i] = end ? doc.getLineEnd(line) : doc.getLineStart(line);
         }
     }
 
@@ -437,12 +434,12 @@ class EditorPresenter {
         const tabSize = this.model.settings.tabSize;
         const tab = " ".repeat(tabSize);
         if (this.model.hasSelections() && this.hasNonEmptySelection()) {
-            const lineTable = this.model.doc.getLineTable();
+            const doc = this.model.doc;
             for (let i = 0; i < this.model.selections.length; i++) {
                 const selection = this.model.selections[i];
                 if (!selection) continue;
-                const lineStart = lineTable.findLineNumber(selection.min());
-                const lineEnd = lineTable.findLineNumber(selection.max());
+                const lineStart = doc.findLineNumber(selection.min());
+                const lineEnd = doc.findLineNumber(selection.max());
                 const lineCount = lineEnd - lineStart + 1;
                 this.indentLines(lineStart, lineEnd, tabSize);
                 if (!selection.isReversed()) {
@@ -472,18 +469,18 @@ class EditorPresenter {
 
     private outdent(): void {
         const tabSize = this.model.settings.tabSize;
-        const lineTable = this.model.doc.getLineTable();
+        const doc = this.model.doc;
 
         if (this.model.hasSelections() && this.hasNonEmptySelection()) {
             for (let i = 0; i < this.model.selections.length; i++) {
                 const selection = this.model.selections[i];
                 if (!selection) continue;
-                const startRow = lineTable.findLineNumber(selection.min());
-                const endRow = lineTable.findLineNumber(selection.max());
+                const startRow = doc.findLineNumber(selection.min());
+                const endRow = doc.findLineNumber(selection.max());
                 if (!EOpOutdent.canOutdent(this.model, startRow, endRow)) continue;
 
-                const anchorRow = lineTable.findLineNumber(selection.anchor);
-                const headRow = lineTable.findLineNumber(selection.head);
+                const anchorRow = doc.findLineNumber(selection.anchor);
+                const headRow = doc.findLineNumber(selection.head);
                 const op = this.outdentLines(startRow, endRow, tabSize);
                 const totalRemoved = op.getTotalRemoved();
                 const anchorRemoved = op.getRemovedCount(anchorRow);
@@ -504,7 +501,7 @@ class EditorPresenter {
 
         const caret = this.model.carets[0];
         if (caret === undefined) return;
-        const caretLine = lineTable.findLineNumber(caret);
+        const caretLine = doc.findLineNumber(caret);
         if (!EOpOutdent.canOutdent(this.model, caretLine, caretLine)) return;
 
         const op = this.outdentLines(caretLine, caretLine, tabSize);

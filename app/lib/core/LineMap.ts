@@ -1,3 +1,5 @@
+import { findFloorIndex } from "./utils/binarySearch";
+
 export class LineMap {
     private lineStarts: number[] = [0];
 
@@ -7,19 +9,7 @@ export class LineMap {
 
     getLine(pos: number): number {
         const target = Math.max(0, pos);
-        let low = 0;
-        let high = this.lineStarts.length - 1;
-
-        while (low <= high) {
-            const mid = Math.floor((low + high) / 2);
-            if (this.lineStarts[mid]! <= target) {
-                low = mid + 1;
-            } else {
-                high = mid - 1;
-            }
-        }
-
-        return Math.max(0, high);
+        return findFloorIndex(this.lineStarts, target);
     }
 
     indexToLineCol(offset: number): [number, number] {

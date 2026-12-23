@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Visualizer } from '../../app/lib/core/engine/visualizer';
+import { buildVisualSnapshots } from '../../app/lib/core/engine/visualizerAdapter';
 import { ECBorderColor, ECText } from '../../app/lib/core/engine/world/components';
 import { ESStackLayout } from '../../app/lib/core/engine/world/systems';
 import { World } from '../../app/lib/core/engine/world/World';
-import { YLexer, YParser } from '../../app/lib/core/yasl';
-import { TracerType } from '../../app/lib/core/yasl/tracer/YTracers';
-import { TracerVisitor } from '../../app/lib/core/yasl/visitors/TracerVisitor';
+import { compileAndRunYasl } from '../../app/lib/core/yasl/runner';
 
 function createMockCtx(): CanvasRenderingContext2D {
     const canvas = {
@@ -32,43 +31,32 @@ function createMockCtx(): CanvasRenderingContext2D {
 }
 
 describe('Headless YASL to Visualizer pipeline', () => {
-    it('compiles YASL, replays traces into Visualizer, and updates ECS state', () => {
+    it('compiles YASL via runner, builds snapshots, and updates ECS state', () => {
         const source = `
             let nums = [5, 2, 9]
             nums.swap(0, 2)
             print("done")
         `;
 
-        const lexer = new YLexer(source);
-        const tokens = lexer.getTokens();
-        const lineMap = lexer.getLineMap();
-        const parser = new YParser(tokens, lineMap);
-        const program = parser.getProgram();
-        expect(parser.getErrors()).toEqual([]);
+        const result = compileAndRunYasl(source);
+        expect(result.hasErrors).toBe(false);
+        expect(result.logs).toEqual([{ text: 'done', level: 'info' }]);
 
-        const stdout: string[] = [];
-        const visitor = new TracerVisitor(lineMap);
-        visitor.setStdOut(line => stdout.push(line));
-        for (const stmt of program.getStatements()) {
-            stmt.accept(visitor);
-        }
-
-        const traces = visitor.getTracers().traces;
-        expect(stdout).toEqual(['done']);
+        const snapshots = buildVisualSnapshots(result.traces);
+        expect(snapshots.length).toBeGreaterThanOrEqual(2);
 
         const world = new World();
         const visualizer = new Visualizer();
         visualizer.setScene(world, createMockCtx());
 
-        for (const trace of traces) {
-            if (trace.type === TracerType.DECLARE_VARIABLE && trace.assigned_value?.isArray()) {
-                visualizer.addArray(trace.variable_name, trace.assigned_value.value.getArray());
-            } else if (trace.type === TracerType.ARRAY_SWAP) {
-                visualizer.swapArrayElements(trace.array_name, trace.index1, trace.index2);
+        for (const snap of snapshots) {
+            if (snap.command.kind === 'addArray') {
+                visualizer.addArray(snap.command.name, snap.command.values);
+            } else if (snap.command.kind === 'swapArray') {
+                visualizer.swapArrayElements(snap.command.name, snap.command.index1, snap.command.index2);
             }
         }
 
-        // Advance layout system so swap moves get scheduled.
         new ESStackLayout().update(0, world);
 
         const values = world.getEntities()

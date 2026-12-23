@@ -44,6 +44,8 @@ import type {
     StmtWhileNode,
     YNode
 } from "../YNode";
+import { createYNativeFunctions, type YNativeFunction } from "../natives/YNativeFunction";
+import type { YStdIO } from "./YStdIO";
 import { YError } from "./YError";
 import { YNull, type YRuntimeValue } from "./YRuntimeValue";
 
@@ -55,50 +57,28 @@ function CreateYaslRef(ref: YMemPointer): YRuntimeValue {
     return { kind: "ref", ref };
 }
 
-function StringifyNativeValues(nativeVals: YNativeValue[]): string {
-    let str = "";
-
-    for (let i = 0; i < nativeVals.length; i++) {
-        const nativeVal = nativeVals[i];
-        if (nativeVal === null) {
-            str += "null";
-        } else {
-            switch (typeof nativeVal) {
-                case "object":
-                case "function":
-                case "symbol":
-                case "bigint":
-                case "string":
-                case "boolean":
-                case "number":
-                    str += nativeVal.toString();
-                    break;
-                default:
-                    str += "[unknown]";
-                    break;
-            }
-        }
-        if (i < nativeVals.length - 1) {
-            str += " ";
-        }
-    }
-    return str;
-}
-
 export class TracerVisitor implements Visitor<YRuntimeValue> {
     private rootScope: YEnvironment;
     private currentScope: YEnvironment;
     private tracerList: YTraceList = new YTraceList();
     private ctx = new YRuntimeContext();
-    private stdOut: (output: string) => void = () => {};
+    private stdIO: YStdIO;
+    private nativeFunctions: Record<string, YNativeFunction>;
 
-    constructor(private readonly map: LineMap) {
+    constructor(private readonly map: LineMap, stdIO?: YStdIO) {
         this.rootScope = new YEnvironment();
         this.currentScope = this.rootScope;
+        this.stdIO = stdIO ?? { write: () => {}, read: () => "" };
+        this.nativeFunctions = createYNativeFunctions(this.stdIO);
     }
 
     setStdOut(listener: (arg: string) => void): void {
-        this.stdOut = listener;
+        this.stdIO.write = listener;
+    }
+
+    setStdIO(stdIO: YStdIO): void {
+        this.stdIO = stdIO;
+        this.nativeFunctions = createYNativeFunctions(this.stdIO);
     }
 
     private getLine(node: YNode): number {
@@ -270,10 +250,10 @@ export class TracerVisitor implements Visitor<YRuntimeValue> {
 
     visitExpCall(node: ExpCallNode): YRuntimeValue {
         if (YTypeChecker.isIdentifier(node.qualifiedName)) {
-            if (node.qualifiedName.name === "print") {
-                const nativeVals = node.args.map(arg => this.expectValue(arg).value.value);
-                this.stdOut(StringifyNativeValues(nativeVals));
-                return YNull;
+            const nativeFn = this.nativeFunctions[node.qualifiedName.name];
+            if (nativeFn) {
+                const args = node.args.map(arg => this.expectValue(arg).value);
+                return { kind: "value", value: nativeFn(...args) };
             }
             this.ctx.raiseMethodNotFound(node);
             throw new YError(`Unknown function '${node.qualifiedName.name}'`);
