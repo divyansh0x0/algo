@@ -5,7 +5,6 @@ import {
     ECCircle,
     ECGhostFlight,
     ECGraphEdge,
-    ECMoveTo,
 } from "../../app/lib/core/engine/world/components";
 import { compileAndRunYasl } from "../../app/lib/core/yasl/runner";
 
@@ -81,15 +80,19 @@ describe("Graph visualization in Visualizer", () => {
         expect(abEdge!.highlighted).toBe(true);
         expect(abEdge!.operationLabel).toBe("visit");
 
+        // No flying clone ghost should be spawned for traversal.
         const ghosts = world.getEntities().filter(e => world.entityHas(e, ECGhostFlight));
-        expect(ghosts).toHaveLength(1);
-        expect(world.entityHas(ghosts[0]!, ECCircle)).toBe(true);
-        expect(world.entityHas(ghosts[0]!, ECMoveTo)).toBe(true);
+        expect(ghosts).toHaveLength(0);
 
-        // Rendering should draw weight text block after stroke and not throw.
+        // Rendering should draw weight text block and operation text block without throwing.
         world.update(16);
         expect(ctx.fillText).toHaveBeenCalledWith("5", expect.any(Number), expect.any(Number));
         expect(ctx.fillText).toHaveBeenCalledWith("visit", expect.any(Number), expect.any(Number));
+
+        // Clearing transient decorations clears the temporary operation text but keeps edge highlighted.
+        vis.clearTransientDecorations(false);
+        expect(abEdge!.highlighted).toBe(true);
+        expect(abEdge!.operationLabel).toBe("");
 
         // Temp variables render alongside the graph frame.
         vis.setVariable("tmpNode", "B", true, 1, [[]], { isTemp: true, animate: false });

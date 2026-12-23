@@ -263,6 +263,8 @@ function cloneVisualGraphSnapshot(snapshot: VisualGraphSnapshot): VisualGraphSna
         root: snapshot.root,
         nodes: [...snapshot.nodes],
         edges: snapshot.edges.map(e => (e.weight !== undefined ? { from: e.from, to: e.to, weight: e.weight } : { from: e.from, to: e.to })),
+        visitedNodes: snapshot.visitedNodes ? [...snapshot.visitedNodes] : undefined,
+        visitedEdges: snapshot.visitedEdges ? snapshot.visitedEdges.map(e => ({ from: e.from, to: e.to })) : undefined,
     };
 }
 
@@ -588,7 +590,10 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
         } else if (raw.kind === "setGraph") {
             const prev = current.get(raw.name);
             clearHighlights(current);
+            const nextSnap = cloneVisualGraphSnapshot(raw.snapshot);
             if (prev?.graph) {
+                nextSnap.visitedNodes = prev.graph.visitedNodes ? [...prev.graph.visitedNodes] : undefined;
+                nextSnap.visitedEdges = prev.graph.visitedEdges ? prev.graph.visitedEdges.map(e => ({ from: e.from, to: e.to })) : undefined;
                 reverseCommand = {
                     kind: "setGraph",
                     name: prev.name,
@@ -608,30 +613,52 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
                 isScalar: false,
                 scopeDepth: 0,
                 activePaths: [],
-                graph: cloneVisualGraphSnapshot(raw.snapshot),
+                graph: nextSnap,
             });
             command = {
                 ...raw,
+                snapshot: cloneVisualGraphSnapshot(nextSnap),
                 highlights: [],
             };
         } else if (raw.kind === "traverseGraph") {
+            const prev = current.get(raw.name);
+            const prevGraph = prev?.graph ? cloneVisualGraphSnapshot(prev.graph) : cloneVisualGraphSnapshot(raw.snapshot);
             clearHighlights(current);
+
+            const visitedNodes = new Set(prevGraph.visitedNodes ?? []);
+            visitedNodes.add(raw.from);
+            visitedNodes.add(raw.to);
+
+            const visitedEdges = [...(prevGraph.visitedEdges ?? [])];
+            const hasVisitedEdge = visitedEdges.some(e =>
+                (e.from === raw.from && e.to === raw.to)
+                || (raw.snapshot.bidirectional && e.from === raw.to && e.to === raw.from),
+            );
+            if (!hasVisitedEdge) {
+                visitedEdges.push({ from: raw.from, to: raw.to });
+            }
+
+            const nextSnap = cloneVisualGraphSnapshot(raw.snapshot);
+            nextSnap.visitedNodes = Array.from(visitedNodes);
+            nextSnap.visitedEdges = visitedEdges;
+
             current.set(raw.name, {
                 name: raw.name,
                 value: null,
                 isScalar: false,
                 scopeDepth: 0,
                 activePaths: [],
-                graph: cloneVisualGraphSnapshot(raw.snapshot),
+                graph: nextSnap,
             });
             command = {
                 ...raw,
+                snapshot: cloneVisualGraphSnapshot(nextSnap),
                 highlights: [],
             };
             reverseCommand = {
                 kind: "setGraph",
                 name: raw.name,
-                snapshot: cloneVisualGraphSnapshot(raw.snapshot),
+                snapshot: prevGraph,
                 highlights: prevHighlights,
             };
         } else if (raw.kind === "highlight") {

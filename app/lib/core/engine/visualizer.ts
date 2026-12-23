@@ -56,6 +56,8 @@ export interface VisualGraphSnapshot {
     root?: string | null;
     nodes: string[];
     edges: VisualGraphEdge[];
+    visitedNodes?: string[];
+    visitedEdges?: VisualGraphEdge[];
 }
 
 export interface VisualMemoryVar {
@@ -149,6 +151,8 @@ interface VMemoryBox {
     graph?: VisualGraphSnapshot;
     nodeMap?: Map<string, Entity>;
     edgeMap?: Map<string, Entity>;
+    visitedNodes?: Set<string>;
+    visitedEdges?: Set<string>;
 }
 
 function formatCellValue(value: VisualValueType): string {
@@ -421,6 +425,8 @@ export class Visualizer {
             }
         }
 
+        this.applyPersistentGraphHighlights(box);
+
         return delayMs;
     }
 
@@ -439,19 +445,29 @@ export class Visualizer {
         const box = this.boxes.get(name);
         if (!box || !box.nodeMap) return 0;
 
-        this.clearGraphHighlights(box);
+        this.clearGraphHighlights(box, false);
 
         let delayMs = options?.delayMs ?? 0;
         if (options?.focusCamera) {
             delayMs = this.focusOnTargets([{ name, path: [] }]);
         }
 
-        const fromEntity = box.nodeMap.get(fromId);
-        const toEntity = box.nodeMap.get(toId);
-        if (!fromEntity || !toEntity) return delayMs;
+        if (snapshot?.visitedNodes) {
+            for (const id of snapshot.visitedNodes) {
+                box.visitedNodes?.add(id);
+            }
+        }
+        if (snapshot?.visitedEdges && box.graph) {
+            for (const e of snapshot.visitedEdges) {
+                box.visitedEdges?.add(edgeKey(e.from, e.to, box.graph.bidirectional));
+            }
+        }
 
-        this.setEntityHighlighted(fromEntity, true);
-        box.activeKeys.add(`node:${fromId}`);
+        box.visitedNodes?.add(fromId);
+        box.visitedNodes?.add(toId);
+        if (box.graph) {
+            box.visitedEdges?.add(edgeKey(fromId, toId, box.graph.bidirectional));
+        }
 
         const edgeEntity = this.findEdgeEntity(box, fromId, toId);
         if (edgeEntity) {
@@ -462,32 +478,7 @@ export class Visualizer {
             }
         }
 
-        const fromPos = this.world.getComponent(fromEntity, ECPosition);
-        const toPos = this.world.getComponent(toEntity, ECPosition);
-        if (fromPos && toPos) {
-            const durationMs = options?.durationMs ?? 420;
-            const ghost = this.world.createEntity();
-            const start = fromPos.copy();
-            const end = toPos.copy();
-
-            this.world.addComponent(ghost, new ECPosition(start.x, start.y))
-                .addComponent(ghost, new ECCircle(GRAPH_NODE_RADIUS, ECDrawableStyle.FillAndStroke))
-                .addComponent(ghost, new ECBackgroundColor(undefined, "surface"))
-                .addComponent(ghost, new ECBorderColor(undefined, "primary"))
-                .addComponent(ghost, new ECText(fromId, 13, DEFAULT_CANVAS_FONT_FAMILY))
-                .addComponent(ghost, new ECTextColor(undefined, "primary"))
-                .addComponent(ghost, new ECZOrder(200))
-                .addComponent(ghost, new ECOpacity(delayMs > 0 ? 0 : 1))
-                .addComponent(ghost, new ECMoveTo(start, end, durationMs, Easings.easeInOutCubic, delayMs))
-                .addComponent(ghost, new ECGhostFlight(() => {
-                    this.setEntityHighlighted(toEntity, true);
-                    box.activeKeys.add(`node:${toId}`);
-                }));
-
-            if (delayMs > 0) {
-                this.world.addComponent(ghost, new ECOpacityTransition(0, 1, 70, delayMs));
-            }
-        }
+        this.applyPersistentGraphHighlights(box);
 
         return delayMs;
     }
@@ -531,7 +522,7 @@ export class Visualizer {
         }
         for (const box of this.boxes.values()) {
             if (box.graph) {
-                this.clearGraphHighlights(box);
+                this.clearGraphHighlights(box, false);
             }
         }
     }
@@ -1405,6 +1396,10 @@ export class Visualizer {
             graph: snapshot,
             nodeMap,
             edgeMap,
+            visitedNodes: new Set(snapshot.visitedNodes ?? []),
+            visitedEdges: new Set(
+                (snapshot.visitedEdges ?? []).map(e => edgeKey(e.from, e.to, snapshot.bidirectional)),
+            ),
         };
     }
 
@@ -1414,28 +1409,58 @@ export class Visualizer {
             ?? box.edgeMap.get(edgeKey(fromId, toId, true));
     }
 
-    private clearGraphHighlights(box: VMemoryBox): void {
+    private applyPersistentGraphHighlights(box: VMemoryBox): void {
+        if (!this.world || !box.graph) return;
+        if (box.nodeMap && box.visitedNodes) {
+            for (const [id, entity] of box.nodeMap.entries()) {
+                if (box.visitedNodes.has(id)) {
+                    this.setEntityHighlighted(entity, true);
+                    box.activeKeys.add(`node:${id}`);
+                }
+            }
+        }
+        if (box.edgeMap && box.visitedEdges) {
+            for (const [key, entity] of box.edgeMap.entries()) {
+                if (box.visitedEdges.has(key)) {
+                    const edge = this.world.getComponent(entity, ECGraphEdge);
+                    if (edge) {
+                        edge.highlighted = true;
+                    }
+                }
+            }
+        }
+    }
+
+    private clearGraphHighlights(box: VMemoryBox, includeVisited = false): void {
         if (!this.world) return;
+        if (includeVisited) {
+            box.visitedNodes?.clear();
+            box.visitedEdges?.clear();
+        }
         if (box.nodeMap) {
-            for (const entity of box.nodeMap.values()) {
-                this.setEntityHighlighted(entity, false);
+            for (const [id, entity] of box.nodeMap.entries()) {
+                const keep = !includeVisited && Boolean(box.visitedNodes?.has(id));
+                this.setEntityHighlighted(entity, keep);
             }
         }
         if (box.edgeMap) {
-            for (const entity of box.edgeMap.values()) {
+            for (const [key, entity] of box.edgeMap.entries()) {
                 const edge = this.world.getComponent(entity, ECGraphEdge);
                 if (edge) {
-                    edge.highlighted = false;
+                    const keep = !includeVisited && Boolean(box.visitedEdges?.has(key));
+                    edge.highlighted = keep;
                     edge.operationLabel = "";
                 }
             }
         }
-        box.activeKeys.clear();
+        if (includeVisited) {
+            box.activeKeys.clear();
+        }
     }
 
     private clearBoxHighlights(box: VMemoryBox): void {
         if (box.graph) {
-            this.clearGraphHighlights(box);
+            this.clearGraphHighlights(box, false);
             return;
         }
         for (const key of box.activeKeys) {
@@ -1480,5 +1505,7 @@ function cloneGraphSnapshot(snapshot: VisualGraphSnapshot): VisualGraphSnapshot 
         root: snapshot.root,
         nodes: [...snapshot.nodes],
         edges: snapshot.edges.map(e => (e.weight !== undefined ? { from: e.from, to: e.to, weight: e.weight } : { from: e.from, to: e.to })),
+        visitedNodes: snapshot.visitedNodes ? [...snapshot.visitedNodes] : undefined,
+        visitedEdges: snapshot.visitedEdges ? snapshot.visitedEdges.map(e => ({ from: e.from, to: e.to })) : undefined,
     };
 }
