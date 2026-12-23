@@ -227,8 +227,8 @@ describe('visualizerAdapter memory space commands and snapshots', () => {
         const snapshots = buildVisualSnapshots(result.traces);
         const insideFn = snapshots.find(s => s.inFunction);
         expect(insideFn).toBeDefined();
-        expect(insideFn!.fnCallout?.spec.title).toBe('fn mySwap(a, i, j)');
-        expect(insideFn!.fnCallout?.spec.lines.length).toBeGreaterThan(1);
+        // Same-file visible user functions should not pop up a redundant callout box.
+        expect(insideFn!.fnCallout).toBeUndefined();
         expect(insideFn!.description).toContain('mySwap():');
 
         const sink = {

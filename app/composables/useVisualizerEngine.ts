@@ -129,6 +129,15 @@ export function useVisualizerEngine() {
                     );
                     break;
                 }
+                case 'untraverseGraph': {
+                    visualizer.animateGraphUntraverse(
+                        command.name,
+                        command.from,
+                        command.to,
+                        command.snapshot,
+                    );
+                    break;
+                }
                 case 'batch': {
                     for (const sub of command.commands) {
                         switch (sub.kind) {
@@ -177,6 +186,14 @@ export function useVisualizerEngine() {
                                     sub.operation,
                                     sub.snapshot,
                                     { focusCamera: false },
+                                );
+                                break;
+                            case 'untraverseGraph':
+                                visualizer.animateGraphUntraverse(
+                                    sub.name,
+                                    sub.from,
+                                    sub.to,
+                                    sub.snapshot,
                                 );
                                 break;
                         }

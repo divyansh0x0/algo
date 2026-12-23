@@ -23,9 +23,14 @@ export class TransitionSystem implements EntitySystem {
                 } else {
                     edgeTransition.elapsedTimeMs += dt;
                     const t = Math.min(edgeTransition.elapsedTimeMs / Math.max(1, edgeTransition.durationMs), 1);
-                    edge.highlightProgress = edgeTransition.easing(t);
+                    const eased = edgeTransition.easing(t);
+                    edge.highlightProgress = edgeTransition.reverse ? 1 - eased : eased;
                     if (t >= 1) {
-                        edge.highlightProgress = 1;
+                        edge.highlightProgress = edgeTransition.reverse ? 0 : 1;
+                        if (edgeTransition.reverse) {
+                            edge.highlighted = false;
+                            edge.operationLabel = "";
+                        }
                         const onComplete = edgeTransition.onComplete;
                         world.removeComponent(entity, ECGraphEdgeHighlightTransition);
                         onComplete?.();

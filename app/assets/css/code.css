@@ -199,7 +199,7 @@
 .yl-trace-callout {
     position: absolute;
     z-index: 20;
-    pointer-events: none;
+    pointer-events: auto;
     min-width: 200px;
     max-width: 340px;
     background-color: var(--color-surface);
@@ -234,6 +234,9 @@
 .yl-trace-callout-body {
     display: flex;
     flex-direction: column;
+    max-height: 180px;
+    overflow-y: auto;
+    overflow-x: auto;
 }
 
 .yl-trace-callout-line {

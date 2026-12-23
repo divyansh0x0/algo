@@ -238,7 +238,11 @@ export class EditorView {
     }
 
     setHighlightedLine(line: number | null): void {
+        const changed = this.highlightedLine !== line;
         this.highlightedLine = line;
+        if (changed && line !== null) {
+            this.scrollTraceIntoView(line);
+        }
         if (this.lastModel) {
             this.syncOverlays(this.lastModel);
         } else {
@@ -247,14 +251,50 @@ export class EditorView {
     }
 
     setHighlightedSpan(span: EditorTraceSpan | null): void {
+        const prevLine = this.highlightedLine;
         this.highlightedSpan = span;
         if (span) {
             this.highlightedLine = span.line;
+            if (prevLine !== span.line) {
+                this.scrollTraceIntoView(span.line, span.startCol, span.endCol);
+            }
         }
         if (this.lastModel) {
             this.syncOverlays(this.lastModel);
         } else {
             this.traceSpanElement.style.display = "none";
+        }
+    }
+
+    private scrollTraceIntoView(line: number, startCol?: number, endCol?: number): void {
+        const charHeight = this.fontservice.getCharHeight();
+        const charWidth = this.fontservice.getCharWidth();
+        if (charHeight <= 0) return;
+
+        const viewHeight = this.textLayer.clientHeight;
+        if (viewHeight > 0) {
+            const lineTop = line * charHeight;
+            const lineBottom = lineTop + charHeight;
+            const viewTop = this.textLayer.scrollTop;
+            const margin = Math.min(charHeight * 2, viewHeight * 0.25);
+
+            if (lineTop < viewTop + margin) {
+                this.textLayer.scrollTop = Math.max(0, lineTop - margin);
+            } else if (lineBottom > viewTop + viewHeight - margin) {
+                this.textLayer.scrollTop = Math.max(0, lineBottom - viewHeight + margin);
+            }
+        }
+
+        const viewWidth = this.textLayer.clientWidth;
+        if (charWidth > 0 && viewWidth > 0 && startCol !== undefined && endCol !== undefined) {
+            const spanLeft = startCol * charWidth;
+            const spanRight = endCol * charWidth;
+            const viewLeft = this.textLayer.scrollLeft;
+            if (spanLeft < viewLeft) {
+                this.textLayer.scrollLeft = Math.max(0, spanLeft - charWidth * 2);
+            } else if (spanRight > viewLeft + viewWidth) {
+                this.textLayer.scrollLeft = Math.max(0, spanRight - viewWidth + charWidth * 2);
+            }
         }
     }
 
@@ -273,11 +313,13 @@ export class EditorView {
 
             const body = document.createElement("div");
             body.className = "yl-trace-callout-body";
+            let activeLineEl: HTMLDivElement | null = null;
             for (let i = 0; i < callout.lines.length; i++) {
                 const lineEl = document.createElement("div");
                 lineEl.className = "yl-trace-callout-line";
                 if (i === callout.activeLineOffset) {
                     lineEl.classList.add("active");
+                    activeLineEl = lineEl;
                 } else if (i < callout.activeLineOffset) {
                     lineEl.classList.add("done");
                 }
@@ -285,6 +327,9 @@ export class EditorView {
                 body.appendChild(lineEl);
             }
             this.traceCalloutElement.appendChild(body);
+            if (activeLineEl && typeof activeLineEl.scrollIntoView === "function") {
+                activeLineEl.scrollIntoView({ block: "nearest" });
+            }
         }
         if (this.lastModel) {
             this.syncOverlays(this.lastModel);

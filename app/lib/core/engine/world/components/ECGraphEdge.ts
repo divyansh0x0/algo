@@ -24,5 +24,6 @@ export class ECGraphEdgeHighlightTransition implements EntityComponent {
         public delayMs: number = 0,
         public easing: EasingFunction = Easings.easeInOutCubic,
         public onComplete?: () => void,
+        public reverse: boolean = false,
     ) {}
 }

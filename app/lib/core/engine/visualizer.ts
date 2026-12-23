@@ -377,26 +377,86 @@ export class Visualizer {
         },
     ): number {
         if (!this.world) return 0;
+        const shouldAnimateLayout = options?.animate ?? true;
         const existing = this.boxes.get(name);
         const prevX = existing?.worldX;
         const prevY = existing?.worldY;
+        const prevNodePositions = new Map<string, Vector2D>();
+        const prevVisitedNodes = existing?.visitedNodes ? new Set(existing.visitedNodes) : new Set<string>();
+        const prevVisitedEdges = existing?.visitedEdges ? new Set(existing.visitedEdges) : new Set<string>();
         const hadExisting = existing !== undefined;
+
+        if (existing?.nodeMap) {
+            for (const [id, entity] of existing.nodeMap.entries()) {
+                const pos = this.world.getComponent(entity, ECPosition);
+                if (pos) {
+                    prevNodePositions.set(id, pos.copy());
+                }
+            }
+        }
+
+        // Compute new force-directed layout before mutating entities so removed nodes can spring back.
+        const layout = computeForceDirectedLayout(snapshot.nodes, snapshot.edges, {
+            isTree: snapshot.isTree,
+            root: snapshot.root,
+            nodeRadius: GRAPH_NODE_RADIUS,
+        });
+        const newNodeSet = new Set(snapshot.nodes);
+
         if (existing) {
-            this.destroyBox(existing, false);
+            if (shouldAnimateLayout && existing.nodeMap) {
+                // Fade out removed nodes and spring them toward a surviving neighbor.
+                for (const [id, entity] of existing.nodeMap.entries()) {
+                    if (newNodeSet.has(id)) continue;
+                    const pos = this.world.getComponent(entity, ECPosition);
+                    if (pos) {
+                        const neighborId = this.findNeighborInSnapshot(id, existing.graph?.edges ?? [], newNodeSet);
+                        const targetPos = neighborId && layout.positions.has(neighborId)
+                            ? new Vector2D(
+                                (prevX ?? 0) + layout.positions.get(neighborId)!.x,
+                                (prevY ?? 0) + layout.positions.get(neighborId)!.y,
+                            )
+                            : pos.copy();
+                        this.world.addComponent(
+                            entity,
+                            new ECMoveTo(pos.copy(), targetPos, 320, Easings.easeInCubic),
+                        );
+                    }
+                    this.fadeEntityOut(entity, 280);
+                }
+                // Remove old non-exiting entities immediately so we replace them cleanly with the updated layout.
+                const keepFading = new Set<Entity>();
+                for (const [id, entity] of existing.nodeMap.entries()) {
+                    if (!newNodeSet.has(id)) keepFading.add(entity);
+                }
+                const toDelete = existing.entities.map(r => r.entity).filter(e => !keepFading.has(e));
+                if (toDelete.length > 0) {
+                    this.world.deleteEntities(...toDelete);
+                }
+            } else {
+                this.destroyBox(existing, false);
+            }
             this.boxes.delete(name);
         } else {
             this.boxOrder.push(name);
         }
 
-        const box = this.buildGraphBox(name, cloneGraphSnapshot(snapshot));
+        const mergedSnapshot = cloneGraphSnapshot(snapshot);
+        const box = this.buildGraphBox(name, mergedSnapshot, layout);
         box.isNew = !hadExisting;
+        // Preserve visited state when graph updates omit explicit visited arrays.
+        if (snapshot.visitedNodes === undefined && prevVisitedNodes.size > 0) {
+            box.visitedNodes = prevVisitedNodes;
+        }
+        if (snapshot.visitedEdges === undefined && prevVisitedEdges.size > 0) {
+            box.visitedEdges = prevVisitedEdges;
+        }
         this.boxes.set(name, box);
 
         if (prevX !== undefined && prevY !== undefined) {
             this.placeBoxAt(box, prevX, prevY, false);
         }
 
-        const shouldAnimateLayout = options?.animate ?? true;
         this.layoutMemorySpace(shouldAnimateLayout);
 
         let delayMs = 0;
@@ -404,7 +464,36 @@ export class Visualizer {
             delayMs = this.focusOnTargets([{ name, path: [] }]);
         }
 
-        if (!hadExisting && shouldAnimateLayout) {
+        // Spring animation: existing nodes bounce to new equilibrium; new nodes pop out from their parent/neighbor.
+        if (hadExisting && shouldAnimateLayout && box.nodeMap) {
+            for (const [id, entity] of box.nodeMap.entries()) {
+                const pos = this.world.getComponent(entity, ECPosition);
+                if (!pos) continue;
+                const targetPos = pos.copy();
+                const prevPos = prevNodePositions.get(id);
+                if (prevPos) {
+                    if (Math.hypot(prevPos.x - targetPos.x, prevPos.y - targetPos.y) > 0.5) {
+                        pos.set(prevPos.x, prevPos.y);
+                        this.world.addComponent(
+                            entity,
+                            new ECMoveTo(prevPos.copy(), targetPos, 460, Easings.easeOutBack, delayMs),
+                        );
+                    }
+                } else {
+                    const anchorId = this.findNeighborInSnapshot(id, snapshot.edges, new Set(prevNodePositions.keys()));
+                    const startPos = anchorId && prevNodePositions.has(anchorId)
+                        ? prevNodePositions.get(anchorId)!.copy()
+                        : new Vector2D(box.worldX, box.worldY);
+                    pos.set(startPos.x, startPos.y);
+                    this.world.addComponent(entity, new ECOpacity(0));
+                    this.world.addComponent(entity, new ECOpacityTransition(0, 1, 240, delayMs));
+                    this.world.addComponent(
+                        entity,
+                        new ECMoveTo(startPos, targetPos, 480, Easings.easeOutBack, delayMs),
+                    );
+                }
+            }
+        } else if (!hadExisting && shouldAnimateLayout) {
             this.fadeBoxIn(box, 220, delayMs);
         }
 
@@ -422,6 +511,15 @@ export class Visualizer {
                 if (edgeComp) {
                     edgeComp.highlighted = true;
                     edgeComp.operationLabel = options.operationLabel ?? "";
+                    if (shouldAnimateLayout) {
+                        const fromEnt = box.nodeMap?.get(options.activeEdge.from);
+                        edgeComp.highlightProgress = 0;
+                        edgeComp.highlightFromStart = fromEnt ? edgeComp.fromEntity === fromEnt : true;
+                        this.world.addComponent(
+                            edgeEntity,
+                            new ECGraphEdgeHighlightTransition(420, delayMs, Easings.easeInOutCubic),
+                        );
+                    }
                 }
             }
         }
@@ -429,6 +527,61 @@ export class Visualizer {
         this.applyPersistentGraphHighlights(box);
 
         return delayMs;
+    }
+
+    animateGraphUntraverse(
+        name: string,
+        fromId: string,
+        toId: string,
+        prevSnapshot: VisualGraphSnapshot,
+        options?: { durationMs?: number },
+    ): void {
+        if (!this.world) return;
+        const box = this.boxes.get(name);
+        if (!box || !box.nodeMap || !box.graph) {
+            this.setGraph(name, prevSnapshot, { animate: false });
+            return;
+        }
+
+        const nextVisitedNodes = new Set(prevSnapshot.visitedNodes ?? []);
+        const nextVisitedEdges = new Set(
+            (prevSnapshot.visitedEdges ?? []).map(e => edgeKey(e.from, e.to, prevSnapshot.bidirectional)),
+        );
+        box.visitedNodes = nextVisitedNodes;
+        box.visitedEdges = nextVisitedEdges;
+
+        const edgeEntity = this.findEdgeEntity(box, fromId, toId);
+        const keepEdge = nextVisitedEdges.has(edgeKey(fromId, toId, box.graph.bidirectional));
+        if (edgeEntity && !keepEdge) {
+            const edgeComp = this.world.getComponent(edgeEntity, ECGraphEdge);
+            if (edgeComp) {
+                const fromEnt = box.nodeMap.get(fromId);
+                edgeComp.highlighted = true;
+                edgeComp.highlightProgress = 1;
+                edgeComp.highlightFromStart = fromEnt ? edgeComp.fromEntity === fromEnt : true;
+                edgeComp.operationLabel = "";
+                const durationMs = options?.durationMs ?? 360;
+                this.world.addComponent(
+                    edgeEntity,
+                    new ECGraphEdgeHighlightTransition(durationMs, 0, Easings.easeInOutCubic, () => {
+                        for (const id of [fromId, toId]) {
+                            if (!box.visitedNodes?.has(id)) {
+                                const ent = box.nodeMap?.get(id);
+                                if (ent) this.setEntityHighlighted(ent, false);
+                            }
+                        }
+                    }, true),
+                );
+                return;
+            }
+        }
+
+        for (const id of [fromId, toId]) {
+            if (!nextVisitedNodes.has(id)) {
+                const ent = box.nodeMap.get(id);
+                if (ent) this.setEntityHighlighted(ent, false);
+            }
+        }
     }
 
     animateGraphTraverse(
@@ -1361,9 +1514,13 @@ export class Visualizer {
         }
     }
 
-    private buildGraphBox(name: string, snapshot: VisualGraphSnapshot): VMemoryBox {
+    private buildGraphBox(
+        name: string,
+        snapshot: VisualGraphSnapshot,
+        precomputedLayout?: { positions: Map<string, Vector2D>; width: number; height: number },
+    ): VMemoryBox {
         const world = this.world!;
-        const layout = computeForceDirectedLayout(snapshot.nodes, snapshot.edges, {
+        const layout = precomputedLayout ?? computeForceDirectedLayout(snapshot.nodes, snapshot.edges, {
             isTree: snapshot.isTree,
             root: snapshot.root,
             nodeRadius: GRAPH_NODE_RADIUS,
@@ -1449,6 +1606,18 @@ export class Visualizer {
                 (snapshot.visitedEdges ?? []).map(e => edgeKey(e.from, e.to, snapshot.bidirectional)),
             ),
         };
+    }
+
+    private findNeighborInSnapshot(
+        nodeId: string,
+        edges: VisualGraphEdge[],
+        allowed: Set<string>,
+    ): string | undefined {
+        for (const edge of edges) {
+            if (edge.to === nodeId && allowed.has(edge.from)) return edge.from;
+            if (edge.from === nodeId && allowed.has(edge.to)) return edge.to;
+        }
+        return undefined;
     }
 
     private findEdgeEntity(box: VMemoryBox, fromId: string, toId: string): Entity | undefined {

@@ -86,6 +86,14 @@ export type VisualCommand =
         highlights?: ArrayHighlightState[];
     }
     | {
+        kind: "untraverseGraph";
+        name: string;
+        from: string;
+        to: string;
+        snapshot: VisualGraphSnapshot;
+        highlights?: ArrayHighlightState[];
+    }
+    | {
         kind: "highlight";
         indexLink?: IndexLinkSpec;
         highlights?: ArrayHighlightState[];
@@ -167,6 +175,8 @@ function describeCommand(command: VisualCommand, trace: YTracer): string {
         }
         case "traverseGraph":
             return `${command.name}: ${command.from} → ${command.to} (${command.operation})`;
+        case "untraverseGraph":
+            return `Undo ${command.name}: ${command.from} → ${command.to}`;
         case "highlight": {
             const link = command.indexLink;
             if (!link) return "Highlight";
@@ -664,8 +674,10 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
                 highlights: [],
             };
             reverseCommand = {
-                kind: "setGraph",
+                kind: "untraverseGraph",
                 name: raw.name,
+                from: raw.from,
+                to: raw.to,
                 snapshot: prevGraph,
                 highlights: prevHighlights,
             };
@@ -733,25 +745,6 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
                     title: `fn swap(${command.name}, ${command.index1}, ${command.index2})`,
                 },
             };
-        } else if (trace.fn_context && trace.fn_context.lines.length > 0) {
-            const firstHl = (command.highlights ?? [])[0];
-            const target: ValueTarget = firstHl
-                ? { name: firstHl.name, path: firstHl.paths?.[0] ?? [] }
-                : (command.kind === "setVar" || command.kind === "slideVar"
-                    ? { name: command.name, path: [] }
-                    : command.kind === "copyValue"
-                        ? command.to
-                        : { name: Array.from(current.keys())[0] ?? "", path: [] });
-            if (target.name) {
-                fnCallout = {
-                    target,
-                    spec: {
-                        title: trace.fn_context.signature,
-                        lines: [...trace.fn_context.lines],
-                        activeLineOffset: trace.fn_context.activeLineOffset,
-                    },
-                };
-            }
         }
 
         const baseDesc = describeCommand(command, trace);

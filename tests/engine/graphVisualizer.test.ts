@@ -5,6 +5,7 @@ import {
     ECCircle,
     ECGhostFlight,
     ECGraphEdge,
+    ECMoveTo,
 } from "../../app/lib/core/engine/world/components";
 import { compileAndRunYasl } from "../../app/lib/core/yasl/runner";
 
@@ -120,7 +121,57 @@ g.traverse("A", "B", "visit")
         expect(res.hasErrors).toBe(false);
         const snapshots = buildVisualSnapshots(res.traces);
         expect(snapshots.some(s => s.command.kind === "setGraph")).toBe(true);
-        expect(snapshots.some(s => s.command.kind === "traverseGraph")).toBe(true);
+        const trav = snapshots.find(s => s.command.kind === "traverseGraph");
+        expect(trav).toBeDefined();
+        expect(trav!.reverseCommand.kind).toBe("untraverseGraph");
         expect(snapshots.some(s => s.vars.some(v => v.name === "curr"))).toBe(true);
+    });
+
+    it("springs newly attached tree nodes from parent and reverses traversal highlights", () => {
+        const world = new World();
+        const ctx = createMockCtx();
+        const vis = new Visualizer();
+        vis.setScene(world, ctx);
+
+        const baseTree = {
+            bidirectional: false,
+            isTree: true,
+            root: "R",
+            nodes: ["R", "A"],
+            edges: [{ from: "R", to: "A" }],
+        };
+        vis.setGraph("t", baseTree, { animate: false });
+
+        // Attaching child B to R should animate B springing from parent position.
+        const expandedTree = {
+            bidirectional: false,
+            isTree: true,
+            root: "R",
+            nodes: ["R", "A", "B"],
+            edges: [{ from: "R", to: "A" }, { from: "R", to: "B" }],
+        };
+        vis.setGraph("t", expandedTree, { animate: true, activeNode: "B", activeEdge: { from: "R", to: "B" } });
+        const movingNodes = world.getEntities().filter(e => world.entityHas(e, ECCircle) && world.entityHas(e, ECMoveTo));
+        expect(movingNodes.length).toBeGreaterThanOrEqual(1);
+
+        world.update(500);
+
+        // Traverse R -> A then reverse it with animateGraphUntraverse.
+        vis.animateGraphTraverse("t", "R", "A", "down", expandedTree);
+        world.update(500);
+        const edgeComp = world.getEntities()
+            .map(e => world.getComponent(e, ECGraphEdge))
+            .find(e => e && e.operationLabel === "down")!;
+        expect(edgeComp.highlighted).toBe(true);
+        expect(edgeComp.highlightProgress).toBe(1);
+
+        vis.animateGraphUntraverse("t", "R", "A", { ...expandedTree, visitedNodes: [], visitedEdges: [] });
+        world.update(180);
+        expect(edgeComp.highlightProgress).toBeGreaterThan(0);
+        expect(edgeComp.highlightProgress).toBeLessThan(1);
+
+        world.update(220);
+        expect(edgeComp.highlighted).toBe(false);
+        expect(edgeComp.highlightProgress).toBe(0);
     });
 });

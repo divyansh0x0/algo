@@ -14,4 +14,10 @@ export const Easings = {
     easeInQuad: (t: number) => t * t,
     easeOutQuad: (t: number) => 1 - (1 - t) ** 2,
     easeInOutQuad: (t: number) => t < 0.5 ? 2 * t ** 2 : 1 - ((-2 * t + 2) ** 2) / 2,
+
+    easeOutBack: (t: number) => {
+        const c1 = 1.4;
+        const c3 = c1 + 1;
+        return 1 + c3 * ((t - 1) ** 3) + c1 * ((t - 1) ** 2);
+    },
 };
