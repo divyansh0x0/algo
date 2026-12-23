@@ -428,7 +428,7 @@ Ask the user how to structure the Settings feature first because it sits outside
 - [ ] Text editing controls: IDE monospace font choice, UI font choice, font size, tab size, line numbers toggle, active line highlight toggle, whitespace dots toggle, word wrap toggle. Keep line spacing and character spacing untouched.
 - [ ] Visualizer controls: animation speed, reduced motion toggle, show array indices toggle, optional debug HUD (FPS and camera coords off by default).
 - [ ] Keybinding editor: view every shortcut, rebind keys, detect conflicts, switch presets (Default, VS Code, Vim basics later).
-- [ ] Syntax style selector (connects to Phase 8) and target language selector (connects to Phase 9).
+- [ ] Syntax style selector (connects to Phase 9) and target language selector (connects to Phase 10).
 
 ---
 
@@ -463,9 +463,53 @@ Move from tree-walking AST execution to clean instructions and a steppable VM, a
 - [ ] Add a minimal Variables and Call Stack view (hidden behind a toggle so the default screen stays calm and uncluttered).
 - [ ] Keep `TracerVisitor` only until the VM passes all YASL tests, then retire the duplicate execution path.
 
+### Module Import Hooks
+- [ ] Add Python-like module tokens and keywords (`import`, `from`, `as`) in `app/lib/core/yasl/YToken.ts`.
+- [ ] Add `StmtImportNode` in `app/lib/core/yasl/YAst.ts` and `app/lib/core/yasl/YNode.ts` covering `import helpers`, `from helpers import swap`, `from helpers import swap as s`, and relative dots (`.`, `..`).
+- [ ] Parse top-level imports in `app/lib/core/yasl/parser/YParser.ts` with full source spans for diagnostics and future go-to-definition.
+- [ ] Add `app/lib/core/yasl/modules/ModuleResolver.ts` defining pure `ModuleSource` and `ModuleResolver` contracts, cycle detection with the full import chain, and topological module ordering for the compiler and VM.
+- [ ] Add `list()` on `YNativeMethodRegistry` so IDE suggestions and checks read live registered names from `YArrayNativeMethods` instead of hardcoded lists.
+
 ---
 
-## Phase 8: Flexible YASL Syntax Styles
+## Phase 8: Multi-File Workspace and Real-Time IDE Support
+
+Build multi-file projects, module imports, live code analysis, basic smart suggestions, and redundant code checks on clean interfaces so heavy IDE features can plug in later without rewrites.
+
+### Multi-File Workspace and Storage
+- [ ] Add `app/lib/core/workspace/ProjectWorkspace.ts` holding normalized file paths (such as `main.yasl` and `helpers.yasl`), each with its own `DocumentModel` (Piece Table plus version counter), carets, selections, scroll position, and undo stack.
+- [ ] Implement `ModuleResolver` directly on `ProjectWorkspace` so both live analysis and the VM read unsaved buffers.
+- [ ] Emit typed workspace events (`file-created`, `file-renamed`, `file-deleted`, `file-changed`, `active-file-changed`).
+- [ ] Define a pluggable `WorkspaceStorage` interface (`load()`, `save()`) with an IndexedDB adapter as the primary browser store and an in-memory adapter for unit tests and restricted browser modes.
+- [ ] Add a minimal flat collapsible file list sidebar (closed by default to keep screens calm) with create, rename, delete (keeping at least one file), and small dirty and error indicator dots.
+- [ ] Allow clicking any diagnostic in `EditorConsole.vue` to open the matching file and jump to its line and column.
+
+### Real-Time Language Service
+- [ ] Add `app/lib/core/yasl/analysis/types.ts` with `SourceSpan`, `AnalysisDiagnostic` (`error`, `warning`, `hint`), `SymbolInfo` (with `references`), `CompletionItem`, `AnalysisPass`, and reserved provider contracts (`HoverProvider`, `DefinitionProvider`, `QuickFixProvider`, `RenameProvider`) ready for a future Web Worker client.
+- [ ] Add `app/lib/core/yasl/analysis/SymbolTableBuilder.ts` to build nested lexical scopes, declarations, reads, writes, top-level exports, resolved Python-like imports across files, and basic literal value hints (tolerant of partial syntax errors).
+- [ ] Add `app/lib/core/yasl/analysis/AnalysisPasses.ts` with modular redundant code checks: `unused-variable`, `unused-import`, `unreachable-code`, `duplicate-declaration`, `self-assignment`, `constant-condition`, `shadowed-variable`, and `empty-block`.
+- [ ] Add `app/lib/core/yasl/analysis/CompletionProvider.ts` suggesting keywords from `YKeywords`, visible variables, parameters, functions, imported symbols, registered native methods after `.`, and workspace module names inside `from` and `import` statements.
+- [ ] Add `app/lib/core/yasl/analysis/YaslLanguageService.ts` caching tokens, AST, line map, symbols, and diagnostics per file version, invalidating reverse dependents when an imported file changes, running on a short debounce (around `150ms`), with zero DOM imports.
+
+### Editor Integration
+- [ ] Allow `EditorPresenter` and `EditorView` to swap the active `DocumentModel` and restore saved carets, selections, scroll offset, and undo history when changing files.
+- [ ] Add `Ctrl+Space` completion intent in `Keymap.ts` plus automatic triggers after `.` and identifier typing.
+- [ ] Render a minimal flat completion popup near the caret using plain text nodes and keyboard controls (`ArrowUp`, `ArrowDown`, `Enter`, `Tab`, `Escape`).
+- [ ] Extend `EditorView` squiggle overlays to display `error`, `warning`, and `hint` severities with working hover tooltips above `textLayer`.
+
+### Deferred Heavy IDE Features
+- [ ] Run `YaslLanguageService` inside a Web Worker so large multi-file projects stay off the main thread.
+- [ ] Full static type checker and type inference across modules.
+- [ ] Hover cards showing signatures, inferred types, and short descriptions.
+- [ ] Go to Definition (`F12` and `Ctrl+Click`) and Find All References across files.
+- [ ] Cross-file Rename Symbol (`F2`) powered by `SymbolInfo.references`.
+- [ ] Quick Fix actions (remove unused variable, remove unused import, add missing import).
+- [ ] Semantic token highlighting and outline view (document symbols).
+- [ ] Extra redundant expression checks (`x + 0`, `x * 1`, constant folding hints).
+
+---
+
+## Phase 9: Flexible YASL Syntax Styles
 
 Let users write algorithms in a style that already feels familiar, compiling down to the same AST and VM.
 
@@ -485,7 +529,7 @@ Let users write algorithms in a style that already feels familiar, compiling dow
 
 ---
 
-## Phase 9: Cross Compilation to Other Languages
+## Phase 10: Cross Compilation to Other Languages
 
 Convert YASL AST into clean, runnable source files in popular languages. Ask the user how to structure the export UI since that UI sits outside ECS, YASL, and Editor.
 
@@ -509,7 +553,7 @@ Convert YASL AST into clean, runnable source files in popular languages. Ask the
 
 ---
 
-## Phase 10: Docs, CI, and Polish
+## Phase 11: Docs, CI, and Polish
 
 Keep the project easy to open, understand, and ship.
 

@@ -6,6 +6,11 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Roadmap Update for Multi-File Workspace and Real-Time IDE Support
+- Added Python-like module import hooks (`import`, `from`, `as`, `StmtImportNode`, `ModuleResolver`, and `YNativeMethodRegistry.list()`) under Phase 7 in `plan.md`.
+- Added **Phase 8: Multi-File Workspace and Real-Time IDE Support** in `plan.md` covering `ProjectWorkspace`, IndexedDB-backed `WorkspaceStorage` (with in-memory fallback), collapsible file list sidebar, `YaslLanguageService` with pluggable analysis passes, basic autocomplete, redundant code checks, editor multi-file buffer switching, and a deferred heavy IDE features section built on those same interfaces.
+- Updated Phase 6 cross-references and renumbered old Phases 8, 9, and 10 to Phases 9, 10, and 11 in `plan.md`.
+
 ## 2026-12-23 — Fix Editor Keyboard Focus and Textarea Input
 - Removed `tabIndex = -1` from `this.textLayer` in `app/lib/core/editor/view/EditorView.ts` so mouse clicks stop stealing focus from the hidden `<textarea>` input detector.
 - Prevented default browser focus transfer on non-scrollbar `mousedown` inside `textLayer`, focused `this.inputDetectorEl` with `{ preventScroll: true }`, and added matching gutter click focus handling cleaned up in `dispose()`.
