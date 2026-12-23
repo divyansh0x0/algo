@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { World } from '../lib/core/engine';
 import type { YTracer } from '../lib/core/yasl/tracer/YTracers';
 import { PLAYBACK_SPEEDS, useVisualizerEngine } from '../composables/useVisualizerEngine';
@@ -10,11 +10,54 @@ import LoadingState from '../components/ui/LoadingState.vue';
 import VisualizerPanel from '../components/feature/visualizer/VisualizerPanel.vue';
 import EditorPanel from '../components/feature/editor/EditorPanel.vue';
 
-const isIDELoaded = ref(false);
-const code = `let x = [1, 2, 3]
+const DRAFT_STORAGE_KEY = 'algo-editor-draft';
+const DEFAULT_EXAMPLE_CODE = `let x = [1, 2, 3]
 x.swap(0, 1)
 x.swap(1, 2)
 x.swap(0, 1)`;
+
+const isIDELoaded = ref(false);
+const code = ref(DEFAULT_EXAMPLE_CODE);
+let saveDraftTimer: ReturnType<typeof setTimeout> | null = null;
+
+function readSavedDraft(): string | null {
+    if (!import.meta.client || typeof localStorage === 'undefined') return null;
+    try {
+        const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
+        return typeof saved === 'string' && saved.length > 0 ? saved : null;
+    } catch {
+        return null;
+    }
+}
+
+function saveDraft(value: string): void {
+    if (!import.meta.client || typeof localStorage === 'undefined') return;
+    try {
+        localStorage.setItem(DRAFT_STORAGE_KEY, value);
+    } catch {
+        // Storage quota or privacy mode may block writes.
+    }
+}
+
+function onCodeChange(nextCode: string): void {
+    code.value = nextCode;
+    if (saveDraftTimer !== null) {
+        clearTimeout(saveDraftTimer);
+    }
+    saveDraftTimer = setTimeout(() => {
+        saveDraftTimer = null;
+        saveDraft(nextCode);
+    }, 250);
+}
+
+function resetExample(): void {
+    if (saveDraftTimer !== null) {
+        clearTimeout(saveDraftTimer);
+        saveDraftTimer = null;
+    }
+    code.value = DEFAULT_EXAMPLE_CODE;
+    saveDraft(DEFAULT_EXAMPLE_CODE);
+}
 
 const playback = useVisualizerEngine();
 
@@ -30,7 +73,18 @@ const seekTooltip = computed(() => {
 });
 
 onMounted(() => {
+    const saved = readSavedDraft();
+    if (saved !== null) {
+        code.value = saved;
+    }
     isIDELoaded.value = true;
+});
+
+onBeforeUnmount(() => {
+    if (saveDraftTimer !== null) {
+        clearTimeout(saveDraftTimer);
+        saveDraftTimer = null;
+    }
 });
 
 function onInitialized(world: World, ctx: CanvasRenderingContext2D) {
@@ -64,6 +118,7 @@ function onSeek(event: Event) {
                     <EditorPanel
                         :code="code"
                         :active-line="playback.activeLine.value"
+                        @code-change="onCodeChange"
                         @run-complete="onRun"
                     >
                         <template #playback>
@@ -117,6 +172,16 @@ function onSeek(event: Event) {
                                     </select>
                                 </label>
                             </FlatTooltip>
+                        </template>
+
+                        <template #extra>
+                            <FlatButton
+                                aria-label="Reset example code"
+                                tooltip="Reset example code"
+                                @click="resetExample"
+                            >
+                                Example
+                            </FlatButton>
                         </template>
 
                         <template #seek>

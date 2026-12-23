@@ -28,7 +28,10 @@ export type EditorIntent =
     | { type: "undo" }
     | { type: "redo" }
     | { type: "indent" }
-    | { type: "outdent" };
+    | { type: "outdent" }
+    | { type: "toggleComment" }
+    | { type: "find" }
+    | { type: "replace" };
 
 type CommandID = string;
 
@@ -55,6 +58,12 @@ export class Keymap {
         ["Shift+PageDown", { type: "move", direction: CaretMovementDirection.PAGE_DOWN, extendsSelection: true }],
         ["Tab", { type: "indent" }],
         ["Shift+Tab", { type: "outdent" }],
+        ["Ctrl+Slash", { type: "toggleComment" }],
+        ["Meta+Slash", { type: "toggleComment" }],
+        ["Ctrl+KeyF", { type: "find" }],
+        ["Meta+KeyF", { type: "find" }],
+        ["Ctrl+KeyH", { type: "replace" }],
+        ["Meta+KeyH", { type: "replace" }],
         ["Ctrl+KeyA", { type: "selectAll" }],
         ["Meta+KeyA", { type: "selectAll" }],
         ["Ctrl+KeyC", { type: "copy" }],

@@ -10,16 +10,26 @@ export interface YaslRunLog {
     level: "info" | "error";
 }
 
+export interface YaslDiagnostic {
+    line: number;
+    column: number;
+    endColumn?: number;
+    message: string;
+    severity: "error" | "warning";
+}
+
 export interface YaslRunResult {
     traces: YTracer[];
     logs: YaslRunLog[];
+    diagnostics: YaslDiagnostic[];
     hasErrors: boolean;
 }
 
 export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRunResult {
     const logs: YaslRunLog[] = [];
+    const diagnostics: YaslDiagnostic[] = [];
     if (code.trim() === "") {
-        return { traces: [], logs, hasErrors: false };
+        return { traces: [], logs, diagnostics, hasErrors: false };
     }
 
     const lexer = new YLexer(code);
@@ -28,11 +38,25 @@ export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRu
     for (const token of lexerErrors) {
         const err = token.literal as LexerError | null;
         if (err && typeof err === "object") {
+            diagnostics.push({
+                line: err.line,
+                column: err.column,
+                endColumn: err.column + Math.max(1, token.lexeme.length),
+                message: err.message,
+                severity: "error",
+            });
             logs.push({
                 text: `Line ${err.line + 1}:${err.column + 1} — ${err.message}`,
                 level: "error",
             });
         } else {
+            diagnostics.push({
+                line: 0,
+                column: 0,
+                endColumn: Math.max(1, token.lexeme.length),
+                message: `Invalid token '${token.lexeme}'`,
+                severity: "error",
+            });
             logs.push({
                 text: `Invalid token '${token.lexeme}'`,
                 level: "error",
@@ -44,6 +68,16 @@ export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRu
     const parser = new YParser(tokens, lineMap);
     const parsingErrors = parser.getErrors();
     for (const error of parsingErrors) {
+        const endCol = error.end_line === error.start_line && error.end_col > error.start_col
+            ? error.end_col
+            : error.start_col + 1;
+        diagnostics.push({
+            line: error.start_line,
+            column: error.start_col,
+            endColumn: endCol,
+            message: error.message,
+            severity: "error",
+        });
         logs.push({
             text: `Line ${error.start_line + 1}:${error.start_col + 1} — ${error.message}`,
             level: "error",
@@ -51,7 +85,7 @@ export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRu
     }
 
     if (lexerErrors.length > 0 || parsingErrors.length > 0) {
-        return { traces: [], logs, hasErrors: true };
+        return { traces: [], logs, diagnostics, hasErrors: true };
     }
 
     const io: YStdIO = {
@@ -73,8 +107,18 @@ export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRu
         }
     } catch (error) {
         hasRuntimeError = true;
+        const message = error instanceof Error ? error.message : String(error);
+        const lineMatch = /line\s+(\d+)/i.exec(message);
+        const lineIdx = lineMatch ? Math.max(0, Number(lineMatch[1]) - 1) : 0;
+        diagnostics.push({
+            line: lineIdx,
+            column: 0,
+            endColumn: 1,
+            message,
+            severity: "error",
+        });
         logs.push({
-            text: error instanceof Error ? error.message : String(error),
+            text: message,
             level: "error",
         });
     }
@@ -82,6 +126,7 @@ export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRu
     return {
         traces,
         logs,
+        diagnostics,
         hasErrors: hasRuntimeError,
     };
 }

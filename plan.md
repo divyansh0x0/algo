@@ -380,29 +380,29 @@ Clean module boundaries make every later feature small and easy to test.
 Make typing feel instant even on large files.
 
 ### Faster Document Storage
-- [ ] Benchmark current `DocumentModel` on a 10,000-line file as a baseline.
-- [ ] Replace the flat string inside `DocumentModel` with a Piece Table (preserving the same public interface so callers barely change).
-- [ ] Update line starts incrementally inside `EditorLineTable` using the edited range instead of rescanning the whole file.
-- [ ] Add transaction grouping in `OperationDispatcher` so continuous typing undoes by word and pauses, with a max history cap (for example 200 entries).
-- [ ] Store caret and selection snapshots with each operation so undo and redo put the cursor back in the right spot.
+- [x] Benchmark current `DocumentModel` on a 10,000-line file as a baseline.
+- [x] Replace the flat string inside `DocumentModel` with a Piece Table (preserving the same public interface so callers barely change).
+- [x] Update line starts incrementally inside `EditorLineTable` using the edited range instead of rescanning the whole file.
+- [x] Add transaction grouping in `OperationDispatcher` so continuous typing undoes by word and pauses, with a max history cap (for example 200 entries).
+- [x] Store caret and selection snapshots with each operation so undo and redo put the cursor back in the right spot.
 
 ### Dirty-Line Lexing and Rendering
-- [ ] Track edited line range in `DocumentModel` and return dirty line numbers to `EditorView`.
-- [ ] Lex incrementally with tokenizer state carried across lines so multiline comments and multiline strings highlight accurately.
-- [ ] Update only changed row DOM elements instead of rebuilding `this.textLayer.innerHTML`.
-- [ ] Skip text DOM work completely when only caret position and selection changed.
-- [ ] Batch edits inside one `requestAnimationFrame` so one keypress renders at most once.
-- [ ] Add basic viewport virtualization so huge files only keep visible rows in the DOM.
+- [x] Track edited line range in `DocumentModel` and return dirty line numbers to `EditorView`.
+- [x] Lex incrementally with tokenizer state carried across lines so multiline comments and multiline strings highlight accurately.
+- [x] Update only changed row DOM elements instead of rebuilding `this.textLayer.innerHTML`.
+- [x] Skip text DOM work completely when only caret position and selection changed.
+- [x] Batch edits inside one `requestAnimationFrame` so one keypress renders at most once.
+- [x] Add basic viewport virtualization so huge files only keep visible rows in the DOM.
 
 ### Everyday Editing Comfort
-- [ ] Switch hidden input detector to `<textarea>` with `compositionstart` and `compositionend` for IME languages and mobile keyboards.
-- [ ] Support full mouse selection (double-click word, triple-click line, drag auto-scroll).
-- [ ] Support bracket matching, auto-closing pairs, and auto-indent on `Enter`.
-- [ ] Support line comment toggle (`Ctrl+/`).
-- [ ] Support find and replace inside the editor.
-- [ ] Show inline squiggle marks and hover message for lexer, parser, and runtime errors.
-- [ ] Support configurable tab size and soft tabs (default `4` instead of `6`, user editable).
-- [ ] Keep code in `localStorage` safely (autosave draft) with a quick Reset Example button.
+- [x] Switch hidden input detector to `<textarea>` with `compositionstart` and `compositionend` for IME languages and mobile keyboards.
+- [x] Support full mouse selection (double-click word, triple-click line, drag auto-scroll).
+- [x] Support bracket matching, auto-closing pairs, and auto-indent on `Enter`.
+- [x] Support line comment toggle (`Ctrl+/`).
+- [x] Support find and replace inside the editor.
+- [x] Show inline squiggle marks and hover message for lexer, parser, and runtime errors.
+- [x] Support configurable tab size and soft tabs (default `4` instead of `6`, user editable).
+- [x] Keep code in `localStorage` safely (autosave draft) with a quick Reset Example button.
 
 ---
 

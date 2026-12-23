@@ -75,9 +75,25 @@
     flex-grow: 0;
     display: flex;
     flex-direction: column;
+    position: relative;
+    min-width: 2.5ch;
     width: min-content;
     padding: 0 10px 0 5px;
     color: var(--color-on-surface-variant);
+}
+
+.yl-gutter-spacer {
+    position: relative;
+    width: 100%;
+    min-width: 2ch;
+}
+
+.yl-gutter-row {
+    position: absolute;
+    right: 0;
+    display: block;
+    text-align: right;
+    white-space: pre;
 }
 
 .yl-text-layer {
@@ -85,6 +101,12 @@
     min-width: 100%;
     height: 100%;
     outline: none;
+    position: relative;
+}
+
+.yl-rows-spacer {
+    position: relative;
+    min-width: 100%;
 }
 
 .yl-caret {
@@ -97,7 +119,10 @@
     background-color: var(--yasl-caret-color);
 }
 
-.yl-selection-container {
+.yl-selection-container,
+.yl-search-layer,
+.yl-bracket-layer,
+.yl-diagnostic-layer {
     position: absolute;
     top: 0;
     left: 0;
@@ -105,6 +130,35 @@
     height: 100%;
     pointer-events: none;
     touch-action: none;
+}
+
+.yl-search-match {
+    position: absolute;
+    background-color: rgba(234, 179, 8, 0.25);
+}
+
+.yl-search-match.active {
+    background-color: rgba(234, 179, 8, 0.52);
+}
+
+.yl-bracket-match {
+    position: absolute;
+    background-color: var(--accent-soft, rgba(37, 99, 235, 0.16));
+}
+
+.yl-diagnostic-squiggle {
+    position: absolute;
+    pointer-events: auto;
+    background-image: linear-gradient(45deg, transparent 65%, var(--yasl-error-color) 80%, transparent 90%),
+        linear-gradient(135deg, transparent 65%, var(--yasl-error-color) 80%, transparent 90%);
+    background-size: 6px 3px;
+    background-repeat: repeat-x;
+    background-position: left bottom;
+}
+
+.yl-diagnostic-squiggle.warning {
+    background-image: linear-gradient(45deg, transparent 65%, #d97706 80%, transparent 90%),
+        linear-gradient(135deg, transparent 65%, #d97706 80%, transparent 90%);
 }
 
 .yl-document-row {
@@ -140,6 +194,8 @@
     width: 1px;
     opacity: 0;
     pointer-events: none;
+    resize: none;
+    overflow: hidden;
 }
 
 .yl-document-wrapper .keyword {

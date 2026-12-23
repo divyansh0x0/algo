@@ -9,11 +9,16 @@ type MouseHandler = (event: MouseEvent) => void;
 function createMockView() {
     let keyHandler: KeyHandler | null = null;
     let mouseHandler: MouseHandler | null = null;
+    let dblClickHandler: MouseHandler | null = null;
+    let tripleClickHandler: MouseHandler | null = null;
     let lastModel: EditorModel | null = null;
 
     const view = {
         onKeyDown: (h: KeyHandler) => { keyHandler = h; },
         onMouseDown: (h: MouseHandler) => { mouseHandler = h; },
+        onDoubleClick: (h: MouseHandler) => { dblClickHandler = h; },
+        onTripleClick: (h: MouseHandler) => { tripleClickHandler = h; },
+        setSearchMatches: vi.fn(),
         render: vi.fn((model: EditorModel) => { lastModel = model; }),
         getEditorPosition: vi.fn(() => ({ line: 0, column: 0 })),
     } as unknown as EditorView;
@@ -46,6 +51,8 @@ function createMockView() {
         typeText,
         getLastModel: () => lastModel,
         getMouseHandler: () => mouseHandler,
+        getDblClickHandler: () => dblClickHandler,
+        getTripleClickHandler: () => tripleClickHandler,
     };
 }
 
@@ -98,7 +105,7 @@ describe('EditorPresenter', () => {
         presenter.dispose();
     });
 
-    it('indents and outdents lines and shifts carets by exact removed counts', () => {
+    it('indents and outdents lines using default 4-space tab size and supports custom tab settings', () => {
         const mock = createMockView();
         const presenter = new EditorPresenter(mock.view);
         presenter.setCode('  foo');
@@ -109,7 +116,93 @@ describe('EditorPresenter', () => {
         expect(mock.getLastModel()?.carets[0]).toBe(3);
 
         mock.press('Tab', 'Tab');
-        expect(presenter.getCode()).toBe('foo      ');
+        expect(presenter.getCode()).toBe('foo    ');
+
+        presenter.updateSettings({ tabSize: 2, useSoftTabs: false });
+        expect(presenter.getSettings()).toEqual({ tabSize: 2, useSoftTabs: false });
+        mock.press('Tab', 'Tab');
+        expect(presenter.getCode()).toBe('foo    \t');
+        presenter.dispose();
+    });
+
+    it('auto-closes brackets, skips closing brackets, deletes empty pairs, and auto-indents on Enter', () => {
+        const mock = createMockView();
+        const presenter = new EditorPresenter(mock.view);
+
+        mock.press('{', 'BracketLeft');
+        expect(presenter.getCode()).toBe('{}');
+        expect(mock.getLastModel()?.carets[0]).toBe(1);
+
+        mock.press('Enter', 'Enter');
+        expect(presenter.getCode()).toBe('{\n    \n}');
+        expect(mock.getLastModel()?.carets[0]).toBe(6);
+
+        presenter.setCode('');
+        mock.press('(', 'Digit9');
+        expect(presenter.getCode()).toBe('()');
+        mock.press(')', 'Digit0');
+        expect(presenter.getCode()).toBe('()');
+        expect(mock.getLastModel()?.carets[0]).toBe(2);
+
+        presenter.setCode('');
+        mock.press('[', 'BracketLeft');
+        mock.press('Backspace', 'Backspace');
+        expect(presenter.getCode()).toBe('');
+
+        presenter.dispose();
+    });
+
+    it('toggles line comments with Ctrl+/', () => {
+        const mock = createMockView();
+        const presenter = new EditorPresenter(mock.view);
+        presenter.setCode('let a = 1\nlet b = 2');
+
+        mock.press('a', 'KeyA', { ctrlKey: true });
+        mock.press('/', 'Slash', { ctrlKey: true });
+        expect(presenter.getCode()).toBe('// let a = 1\n// let b = 2');
+
+        mock.press('/', 'Slash', { ctrlKey: true });
+        expect(presenter.getCode()).toBe('let a = 1\nlet b = 2');
+
+        presenter.dispose();
+    });
+
+    it('finds and replaces matches cleanly', () => {
+        const mock = createMockView();
+        const presenter = new EditorPresenter(mock.view);
+        presenter.setCode('foo bar foo baz foo');
+
+        const status = presenter.setSearchQuery('foo');
+        expect(status).toEqual({ total: 3, activeIndex: 0 });
+
+        expect(presenter.findNext()).toEqual({ total: 3, activeIndex: 1 });
+        expect(presenter.findPrevious()).toEqual({ total: 3, activeIndex: 0 });
+
+        presenter.replaceCurrent('qux');
+        expect(presenter.getCode()).toBe('qux bar foo baz foo');
+
+        const count = presenter.replaceAll('Z');
+        expect(count).toBe(2);
+        expect(presenter.getCode()).toBe('qux bar Z baz Z');
+
+        presenter.clearSearch();
+        presenter.dispose();
+    });
+
+    it('selects word on double-click and full line on triple-click', () => {
+        const mock = createMockView();
+        const presenter = new EditorPresenter(mock.view);
+        presenter.setCode('alpha beta\ngamma');
+        (mock.view.getEditorPosition as ReturnType<typeof vi.fn>).mockReturnValue({ line: 0, column: 2 });
+
+        mock.getDblClickHandler()?.({ clientX: 0, clientY: 0 } as MouseEvent);
+        expect(mock.getLastModel()?.selections[0]?.min()).toBe(0);
+        expect(mock.getLastModel()?.selections[0]?.max()).toBe(5);
+
+        mock.getTripleClickHandler()?.({ clientX: 0, clientY: 0 } as MouseEvent);
+        expect(mock.getLastModel()?.selections[0]?.min()).toBe(0);
+        expect(mock.getLastModel()?.selections[0]?.max()).toBe(11);
+
         presenter.dispose();
     });
 

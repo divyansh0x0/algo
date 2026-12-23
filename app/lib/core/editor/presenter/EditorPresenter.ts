@@ -1,31 +1,49 @@
 import { MathUtils } from "../../utils/MathUtils";
 import type { EditorPosition } from "../EditorPosition";
 import { DocumentModel } from "../model/DocumentModel";
-import { EditorModel } from "../model/EditorModel";
+import { EditorModel, type EditorSettings } from "../model/EditorModel";
 import { EditorSelection } from "../model/EditorSelection";
 import EOpDeleteText from "../operations/EOpDeleteText";
 import { EOpIndent } from "../operations/EOpIndent";
+import { EOpInsertText } from "../operations/EOpInsertText";
 import { EOpOutdent } from "../operations/EOpOutdent";
+import {
+    AUTO_CLOSE_PAIRS,
+    getLeadingIndentation,
+    getWordRangeAt,
+} from "../services/editingHelpers";
 import {
     CaretMovementDirection,
     type EditorIntent,
     KeybindingService,
-    TextUnit
+    TextUnit,
 } from "../services/events/keys/KeybindingService";
-import type { EditorView } from "../view/EditorView";
+import type { EditorView, SearchMatchRange } from "../view/EditorView";
 
 const PAGE_STEP_LINES = 10;
+const CLOSING_CHARS = new Set([")", "]", "}", "\"", "'"]);
+
+export interface FindOptions {
+    caseSensitive?: boolean;
+}
 
 class EditorPresenter {
     private readonly model: EditorModel;
     private mouseState = {
         isDown: false,
         startX: 0,
-        startY: 0
+        startY: 0,
     };
     private readonly onMouseMoveBound = this.onMouseMove.bind(this);
     private readonly onMouseUpBound = this.onMouseUp.bind(this);
     private readonly keybindingService = new KeybindingService();
+    private onCodeChangeCallback: ((code: string) => void) | null = null;
+    private onFindRequestCallback: ((mode: "find" | "replace") => void) | null = null;
+    private searchQuery = "";
+    private searchOptions: FindOptions = {};
+    private searchMatches: { start: number; end: number }[] = [];
+    private activeSearchIndex = -1;
+
     private readonly handlers: {
         [K in EditorIntent["type"]]?: (intent: Extract<EditorIntent, { type: K }>) => void;
     } = {
@@ -36,6 +54,9 @@ class EditorPresenter {
         move: (intent) => this.handleCaretMovement(intent.direction, intent.extendsSelection ?? false, intent.unit ?? TextUnit.CHAR),
         indent: () => this.indent(),
         outdent: () => this.outdent(),
+        toggleComment: () => this.toggleLineComment(),
+        find: () => this.onFindRequestCallback?.("find"),
+        replace: () => this.onFindRequestCallback?.("replace"),
         selectAll: () => this.selectAll(),
         copy: () => { void this.copySelection(); },
         cut: () => { void this.cutSelection(); },
@@ -47,6 +68,9 @@ class EditorPresenter {
     constructor(private view: EditorView) {
         view.onKeyDown(this.onKeyDown.bind(this));
         view.onMouseDown(this.onMouseDown.bind(this));
+        view.onTextInput?.((text) => this.insertRawText(text));
+        view.onDoubleClick?.((event) => this.onDoubleClick(event));
+        view.onTripleClick?.((event) => this.onTripleClick(event));
 
         this.model = new EditorModel(new DocumentModel());
         if (typeof window !== "undefined") {
@@ -54,6 +78,22 @@ class EditorPresenter {
                 this.view.render(this.model);
             });
         }
+    }
+
+    onCodeChange(callback: (code: string) => void): void {
+        this.onCodeChangeCallback = callback;
+    }
+
+    onFindRequest(callback: (mode: "find" | "replace") => void): void {
+        this.onFindRequestCallback = callback;
+    }
+
+    updateSettings(settings: Partial<EditorSettings>): void {
+        this.model.updateSettings(settings);
+    }
+
+    getSettings(): EditorSettings {
+        return { ...this.model.settings };
     }
 
     dispose(): void {
@@ -68,12 +108,14 @@ class EditorPresenter {
     }
 
     setCode(code: string): void {
-        this.model.doc.clearAll();
-        this.model.doc.insertText(0, code);
+        this.model.doc.setText(code);
         this.model.opDispatcher.clear();
         this.model.carets = [0];
         this.model.selections.length = 0;
-        this.renderView();
+        if (this.searchQuery) {
+            this.updateSearchMatches(false);
+        }
+        this.renderViewImmediate();
     }
 
     clampEditorPosition(position: EditorPosition): void {
@@ -86,6 +128,138 @@ class EditorPresenter {
         position.column = MathUtils.clamp(position.column, 0, maxCol);
     }
 
+    // --- Find and Replace ---
+
+    setSearchQuery(query: string, options: FindOptions = {}): { total: number; activeIndex: number } {
+        this.searchQuery = query;
+        this.searchOptions = options;
+        return this.updateSearchMatches(true);
+    }
+
+    clearSearch(): void {
+        this.searchQuery = "";
+        this.searchMatches = [];
+        this.activeSearchIndex = -1;
+        this.view.setSearchMatches?.([]);
+    }
+
+    findNext(): { total: number; activeIndex: number } {
+        if (this.searchMatches.length === 0) return { total: 0, activeIndex: -1 };
+        this.activeSearchIndex = (this.activeSearchIndex + 1) % this.searchMatches.length;
+        this.focusActiveSearchMatch();
+        return { total: this.searchMatches.length, activeIndex: this.activeSearchIndex };
+    }
+
+    findPrevious(): { total: number; activeIndex: number } {
+        if (this.searchMatches.length === 0) return { total: 0, activeIndex: -1 };
+        this.activeSearchIndex = (this.activeSearchIndex - 1 + this.searchMatches.length) % this.searchMatches.length;
+        this.focusActiveSearchMatch();
+        return { total: this.searchMatches.length, activeIndex: this.activeSearchIndex };
+    }
+
+    replaceCurrent(replacement: string): { total: number; activeIndex: number } {
+        if (this.activeSearchIndex < 0 || this.activeSearchIndex >= this.searchMatches.length) {
+            return { total: this.searchMatches.length, activeIndex: this.activeSearchIndex };
+        }
+        const match = this.searchMatches[this.activeSearchIndex]!;
+        this.model.opDispatcher.runGrouped(() => {
+            this.model.opDispatcher.execute(new EOpDeleteText(match.start, match.end - match.start));
+            if (replacement.length > 0) {
+                this.model.opDispatcher.execute(new EOpInsertText(match.start, replacement));
+            }
+            this.model.carets = [match.start + replacement.length];
+            this.model.selections.length = 0;
+        });
+        this.notifyCodeChanged();
+        const status = this.updateSearchMatches(false);
+        if (this.searchMatches.length > 0) {
+            this.activeSearchIndex = Math.min(this.activeSearchIndex, this.searchMatches.length - 1);
+            this.focusActiveSearchMatch();
+        } else {
+            this.scheduleRender();
+        }
+        return { total: status.total, activeIndex: this.activeSearchIndex };
+    }
+
+    replaceAll(replacement: string): number {
+        if (this.searchMatches.length === 0) return 0;
+        const count = this.searchMatches.length;
+        const matchesDesc = [...this.searchMatches].sort((a, b) => b.start - a.start);
+        this.model.opDispatcher.runGrouped(() => {
+            for (const match of matchesDesc) {
+                this.model.opDispatcher.execute(new EOpDeleteText(match.start, match.end - match.start));
+                if (replacement.length > 0) {
+                    this.model.opDispatcher.execute(new EOpInsertText(match.start, replacement));
+                }
+            }
+            this.model.selections.length = 0;
+            this.clampCaretsAndSelections();
+        });
+        this.notifyCodeChanged();
+        this.updateSearchMatches(false);
+        this.scheduleRender();
+        return count;
+    }
+
+    private updateSearchMatches(jumpToFirst: boolean): { total: number; activeIndex: number } {
+        if (!this.searchQuery) {
+            this.searchMatches = [];
+            this.activeSearchIndex = -1;
+            this.view.setSearchMatches?.([]);
+            return { total: 0, activeIndex: -1 };
+        }
+        const text = this.model.doc.getText();
+        const haystack = this.searchOptions.caseSensitive ? text : text.toLowerCase();
+        const needle = this.searchOptions.caseSensitive ? this.searchQuery : this.searchQuery.toLowerCase();
+
+        const matches: { start: number; end: number }[] = [];
+        let cursor = 0;
+        while (cursor <= haystack.length - needle.length) {
+            const idx = haystack.indexOf(needle, cursor);
+            if (idx === -1) break;
+            matches.push({ start: idx, end: idx + needle.length });
+            cursor = idx + Math.max(1, needle.length);
+        }
+
+        this.searchMatches = matches;
+        if (matches.length === 0) {
+            this.activeSearchIndex = -1;
+        } else if (jumpToFirst) {
+            const caret = this.model.carets[0] ?? 0;
+            const afterIdx = matches.findIndex(m => m.start >= caret);
+            this.activeSearchIndex = afterIdx >= 0 ? afterIdx : 0;
+        } else {
+            this.activeSearchIndex = Math.min(Math.max(0, this.activeSearchIndex), matches.length - 1);
+        }
+
+        this.pushSearchHighlights();
+        if (jumpToFirst && this.activeSearchIndex >= 0) {
+            this.focusActiveSearchMatch();
+        }
+        return { total: matches.length, activeIndex: this.activeSearchIndex };
+    }
+
+    private focusActiveSearchMatch(): void {
+        const match = this.searchMatches[this.activeSearchIndex];
+        if (!match) return;
+        this.model.selections.length = 0;
+        this.model.selections.push(new EditorSelection(match.start, match.end));
+        this.model.carets = [match.end];
+        this.pushSearchHighlights();
+        this.scheduleRender();
+    }
+
+    private pushSearchHighlights(): void {
+        const ranges: SearchMatchRange[] = this.searchMatches.map((m, idx) => ({
+            start: m.start,
+            end: m.end,
+            active: idx === this.activeSearchIndex,
+        }));
+        this.view.setSearchMatches?.(ranges);
+    }
+
+    // --- Event Handling ---
+
     private onKeyDown(event: KeyboardEvent): void {
         const editorIntent = this.keybindingService.resolve(
             event.ctrlKey,
@@ -93,11 +267,11 @@ class EditorPresenter {
             event.shiftKey,
             event.metaKey,
             event.code,
-            event.key
+            event.key,
         );
         if (!editorIntent) return;
-
         if (editorIntent.type === "unknown") return;
+
         event.stopImmediatePropagation();
         event.preventDefault();
 
@@ -109,7 +283,7 @@ class EditorPresenter {
         this.mouseState.isDown = false;
         window.removeEventListener("mousemove", this.onMouseMoveBound);
         window.removeEventListener("mouseup", this.onMouseUpBound);
-        this.renderView();
+        this.scheduleRender();
     }
 
     private onMouseDown(event: MouseEvent): void {
@@ -122,42 +296,227 @@ class EditorPresenter {
         this.updateCaret(position);
         this.resetSelection();
         this.ensureSelectionAnchor();
-        this.renderView();
+        this.model.opDispatcher.breakGroup();
+        this.scheduleRender();
 
         window.addEventListener("mousemove", this.onMouseMoveBound);
         window.addEventListener("mouseup", this.onMouseUpBound);
     }
 
+    private onDoubleClick(event: MouseEvent): void {
+        const position = this.getEditorPosition(event);
+        this.clampEditorPosition(position);
+        const lineText = this.model.doc.getLineText(position.line);
+        const { start, end } = getWordRangeAt(lineText, position.column);
+        const lineStart = this.model.doc.getLineStart(position.line);
+        this.model.selections.length = 0;
+        this.model.selections.push(new EditorSelection(lineStart + start, lineStart + end));
+        this.model.carets = [lineStart + end];
+        this.model.opDispatcher.breakGroup();
+        this.scheduleRender();
+    }
+
+    private onTripleClick(event: MouseEvent): void {
+        const position = this.getEditorPosition(event);
+        this.clampEditorPosition(position);
+        const lineStart = this.model.doc.getLineStart(position.line);
+        const lineEnd = Math.min(this.model.doc.getMaxOffset(), this.model.doc.getLineEnd(position.line) + 1);
+        this.model.selections.length = 0;
+        this.model.selections.push(new EditorSelection(lineStart, lineEnd));
+        this.model.carets = [lineEnd];
+        this.model.opDispatcher.breakGroup();
+        this.scheduleRender();
+    }
+
     private onMouseMove(event: MouseEvent): void {
         if (!this.mouseState.isDown) return;
 
+        this.view.autoScrollForPointer?.(event.clientY);
         const position = this.getEditorPosition(event);
         this.clampEditorPosition(position);
         this.updateCaret(position);
         this.updateSelection();
-        this.renderView();
+        this.scheduleRender();
     }
 
     private getEditorPosition(event: MouseEvent): EditorPosition {
         return this.view.getEditorPosition(event.clientX, event.clientY);
     }
 
-    private insertChar(text: string): void {
-        if (this.model.hasSelections()) {
-            this.deleteSelection();
+    // --- Text Editing ---
+
+    private insertRawText(text: string): void {
+        if (text.length === 0) return;
+        if (this.model.hasSelections() && this.hasNonEmptySelection()) {
+            this.model.opDispatcher.runGrouped(() => {
+                this.deleteSelectionWithoutRender();
+                this.model.insertText(text);
+            });
+        } else {
+            this.model.insertText(text);
         }
-        this.model.insertText(text);
-        this.renderView();
+        this.notifyCodeChanged();
+        this.scheduleRender();
+    }
+
+    private insertChar(text: string): void {
+        if (text.length === 1 && !this.hasNonEmptySelection()) {
+            const caret = this.model.carets[0] ?? 0;
+            const nextChar = this.model.doc.getTextRange(caret, caret + 1);
+
+            // Step over a matching closing bracket or quote already under the caret.
+            if (CLOSING_CHARS.has(text) && nextChar === text) {
+                this.model.carets[0] = caret + 1;
+                this.model.opDispatcher.breakGroup();
+                this.scheduleRender();
+                return;
+            }
+
+            // Auto-close matching opening pairs.
+            const closing = AUTO_CLOSE_PAIRS[text];
+            if (closing && (text !== "\"" && text !== "'" || nextChar !== text)) {
+                this.model.opDispatcher.runGrouped(() => {
+                    this.model.opDispatcher.execute(new EOpInsertText(caret, text + closing));
+                    this.model.carets[0] = caret + 1;
+                });
+                this.notifyCodeChanged();
+                this.scheduleRender();
+                return;
+            }
+        }
+
+        if (this.model.hasSelections() && this.hasNonEmptySelection()) {
+            this.model.opDispatcher.runGrouped(() => {
+                this.deleteSelectionWithoutRender();
+                this.model.insertText(text);
+            });
+        } else {
+            this.model.insertText(text);
+        }
+        this.notifyCodeChanged();
+        this.scheduleRender();
     }
 
     private deleteChars(delta: number): void {
         if (delta === 0) return;
+
+        // Deleting an empty auto-closed pair removes both characters together.
+        if (delta === -1 && this.model.carets.length === 1 && !this.hasNonEmptySelection()) {
+            const caret = this.model.carets[0]!;
+            if (caret > 0 && caret < this.model.doc.getMaxOffset()) {
+                const prev = this.model.doc.getTextRange(caret - 1, caret);
+                const next = this.model.doc.getTextRange(caret, caret + 1);
+                if (AUTO_CLOSE_PAIRS[prev] === next) {
+                    this.model.opDispatcher.runGrouped(() => {
+                        this.model.opDispatcher.execute(new EOpDeleteText(caret - 1, 2));
+                        this.model.carets[0] = caret - 1;
+                    });
+                    this.notifyCodeChanged();
+                    this.scheduleRender();
+                    return;
+                }
+            }
+        }
+
         this.model.deleteChars(delta);
-        this.renderView();
+        this.notifyCodeChanged();
+        this.scheduleRender();
     }
 
-    private renderView(): void {
+    private createNewLine(): void {
+        const caret = this.model.carets[0] ?? 0;
+        const { line } = this.model.doc.getLineAndColumn(caret);
+        const lineText = this.model.doc.getLineText(line);
+        const baseIndent = getLeadingIndentation(lineText);
+        const prevChar = caret > 0 ? this.model.doc.getTextRange(caret - 1, caret) : "";
+        const nextChar = this.model.doc.getTextRange(caret, caret + 1);
+        const indentUnit = this.model.getIndentUnit();
+
+        if (prevChar === "{" && nextChar === "}") {
+            const insertText = `\n${baseIndent}${indentUnit}\n${baseIndent}`;
+            this.model.opDispatcher.runGrouped(() => {
+                if (this.hasNonEmptySelection()) {
+                    this.deleteSelectionWithoutRender();
+                }
+                const target = this.model.carets[0] ?? 0;
+                this.model.opDispatcher.execute(new EOpInsertText(target, insertText));
+                this.model.carets[0] = target + 1 + baseIndent.length + indentUnit.length;
+            });
+            this.notifyCodeChanged();
+            this.scheduleRender();
+            return;
+        }
+
+        const extraIndent = prevChar === "{" ? indentUnit : "";
+        this.insertRawText(`\n${baseIndent}${extraIndent}`);
+    }
+
+    private toggleLineComment(): void {
+        const doc = this.model.doc;
+        let startLine = 0;
+        let endLine = 0;
+
+        if (this.hasNonEmptySelection()) {
+            const sel = this.model.selections[0]!;
+            startLine = doc.findLineNumber(sel.min());
+            endLine = doc.findLineNumber(sel.max());
+        } else {
+            const caret = this.model.carets[0] ?? 0;
+            startLine = doc.findLineNumber(caret);
+            endLine = startLine;
+        }
+
+        let allCommented = true;
+        for (let line = startLine; line <= endLine; line++) {
+            const text = doc.getLineText(line).replace(/\n$/, "");
+            if (text.trim().length > 0 && !text.trimStart().startsWith("//")) {
+                allCommented = false;
+                break;
+            }
+        }
+
+        this.model.opDispatcher.runGrouped(() => {
+            for (let line = endLine; line >= startLine; line--) {
+                const lineStart = doc.getLineStart(line);
+                const text = doc.getLineText(line);
+                const leading = getLeadingIndentation(text);
+                const contentStart = lineStart + leading.length;
+                const rest = text.slice(leading.length);
+
+                if (allCommented) {
+                    if (rest.startsWith("// ")) {
+                        this.model.opDispatcher.execute(new EOpDeleteText(contentStart, 3));
+                    } else if (rest.startsWith("//")) {
+                        this.model.opDispatcher.execute(new EOpDeleteText(contentStart, 2));
+                    }
+                } else {
+                    this.model.opDispatcher.execute(new EOpInsertText(contentStart, "// "));
+                }
+            }
+            this.clampCaretsAndSelections();
+        });
+
+        this.notifyCodeChanged();
+        this.scheduleRender();
+    }
+
+    private renderViewImmediate(): void {
         this.view.render(this.model);
+    }
+
+    private scheduleRender(): void {
+        if (typeof this.view.requestRender === "function") {
+            this.view.requestRender(this.model);
+        } else {
+            this.view.render(this.model);
+        }
+    }
+
+    private notifyCodeChanged(): void {
+        if (this.searchQuery) {
+            this.updateSearchMatches(false);
+        }
+        this.onCodeChangeCallback?.(this.model.doc.getText());
     }
 
     private updateCaret(position: EditorPosition): void {
@@ -212,10 +571,6 @@ class EditorPresenter {
         }
     }
 
-    private createNewLine(): void {
-        this.insertChar("\n");
-    }
-
     private resetSelection(): void {
         this.model.selections.length = 0;
     }
@@ -250,7 +605,7 @@ class EditorPresenter {
         return this.model.selections.some(sel => sel.min() !== sel.max());
     }
 
-    private deleteSelection(): void {
+    private deleteSelectionWithoutRender(): void {
         if (this.model.selections.length === 0) return;
 
         const indices = this.model.selections.map((_, i) => i)
@@ -267,10 +622,20 @@ class EditorPresenter {
             this.model.carets[i] = start;
         }
         this.resetSelection();
-        this.renderView();
+        this.model.opDispatcher.updateLastAfterSnapshot();
+    }
+
+    private deleteSelection(): void {
+        if (this.model.selections.length === 0) return;
+        this.model.opDispatcher.runGrouped(() => {
+            this.deleteSelectionWithoutRender();
+        });
+        this.notifyCodeChanged();
+        this.scheduleRender();
     }
 
     private handleCaretMovement(direction: CaretMovementDirection, extendsSelection: boolean, unit: TextUnit): void {
+        this.model.opDispatcher.breakGroup();
         if (extendsSelection) {
             this.ensureSelectionAnchor();
         } else {
@@ -309,7 +674,7 @@ class EditorPresenter {
         if (extendsSelection) {
             this.updateSelection();
         }
-        this.renderView();
+        this.scheduleRender();
     }
 
     private getAdjacentWordLength(caret: number, direction: -1 | 1): number {
@@ -330,21 +695,24 @@ class EditorPresenter {
     }
 
     private deleteWord(direction: -1 | 1): void {
-        const indices = this.model.carets.map((_, i) => i).sort((a, b) => this.model.carets[b]! - this.model.carets[a]!);
-        for (const i of indices) {
-            const caret = this.model.carets[i]!;
-            const delta = this.getAdjacentWordLength(caret, direction);
-            if (delta === 0) continue;
+        this.model.opDispatcher.runGrouped(() => {
+            const indices = this.model.carets.map((_, i) => i).sort((a, b) => this.model.carets[b]! - this.model.carets[a]!);
+            for (const i of indices) {
+                const caret = this.model.carets[i]!;
+                const delta = this.getAdjacentWordLength(caret, direction);
+                if (delta === 0) continue;
 
-            const maxOffset = this.model.doc.getMaxOffset();
-            const start = delta > 0 ? caret : Math.max(0, caret + delta);
-            const count = delta > 0 ? Math.min(delta, maxOffset - caret) : caret - start;
-            if (count <= 0) continue;
+                const maxOffset = this.model.doc.getMaxOffset();
+                const start = delta > 0 ? caret : Math.max(0, caret + delta);
+                const count = delta > 0 ? Math.min(delta, maxOffset - caret) : caret - start;
+                if (count <= 0) continue;
 
-            this.model.opDispatcher.execute(new EOpDeleteText(start, count));
-            this.model.carets[i] = start;
-        }
-        this.renderView();
+                this.model.opDispatcher.execute(new EOpDeleteText(start, count));
+                this.model.carets[i] = start;
+            }
+        });
+        this.notifyCodeChanged();
+        this.scheduleRender();
     }
 
     private moveCaretByWord(direction: -1 | 1): void {
@@ -361,13 +729,14 @@ class EditorPresenter {
         this.model.carets = [maxOffset];
         this.model.selections.length = 0;
         this.model.selections.push(new EditorSelection(0, maxOffset));
-        this.renderView();
+        this.model.opDispatcher.breakGroup();
+        this.scheduleRender();
     }
 
     private getSelectedText(): string {
         const selection = this.model.selections[0];
         if (!selection) return "";
-        return this.model.doc.getText().slice(selection.min(), selection.max());
+        return this.model.doc.getTextRange(selection.min(), selection.max());
     }
 
     private async copySelection(): Promise<void> {
@@ -392,7 +761,7 @@ class EditorPresenter {
         try {
             const text = await navigator.clipboard.readText();
             if (text.length > 0) {
-                this.insertChar(text);
+                this.insertRawText(text);
             }
         } catch {
             // Clipboard read may be denied by browser permissions.
@@ -402,13 +771,15 @@ class EditorPresenter {
     private undo(): void {
         this.model.opDispatcher.undo();
         this.clampCaretsAndSelections();
-        this.renderView();
+        this.notifyCodeChanged();
+        this.scheduleRender();
     }
 
     private redo(): void {
         this.model.opDispatcher.redo();
         this.clampCaretsAndSelections();
-        this.renderView();
+        this.notifyCodeChanged();
+        this.scheduleRender();
     }
 
     private clampCaretsAndSelections(): void {
@@ -432,29 +803,32 @@ class EditorPresenter {
 
     private indent(): void {
         const tabSize = this.model.settings.tabSize;
-        const tab = " ".repeat(tabSize);
+        const tab = this.model.getIndentUnit();
         if (this.model.hasSelections() && this.hasNonEmptySelection()) {
             const doc = this.model.doc;
-            for (let i = 0; i < this.model.selections.length; i++) {
-                const selection = this.model.selections[i];
-                if (!selection) continue;
-                const lineStart = doc.findLineNumber(selection.min());
-                const lineEnd = doc.findLineNumber(selection.max());
-                const lineCount = lineEnd - lineStart + 1;
-                this.indentLines(lineStart, lineEnd, tabSize);
-                if (!selection.isReversed()) {
-                    selection.anchor += tabSize;
-                    selection.head += tabSize * lineCount;
-                } else {
-                    selection.head += tabSize;
-                    selection.anchor += tabSize * lineCount;
+            this.model.opDispatcher.runGrouped(() => {
+                for (let i = 0; i < this.model.selections.length; i++) {
+                    const selection = this.model.selections[i];
+                    if (!selection) continue;
+                    const lineStart = doc.findLineNumber(selection.min());
+                    const lineEnd = doc.findLineNumber(selection.max());
+                    const lineCount = lineEnd - lineStart + 1;
+                    this.indentLines(lineStart, lineEnd, tabSize);
+                    if (!selection.isReversed()) {
+                        selection.anchor += tabSize;
+                        selection.head += tabSize * lineCount;
+                    } else {
+                        selection.head += tabSize;
+                        selection.anchor += tabSize * lineCount;
+                    }
+                    this.model.carets[i] = selection.head;
                 }
-                this.model.carets[i] = selection.head;
-            }
-            this.renderView();
+            });
+            this.notifyCodeChanged();
+            this.scheduleRender();
             return;
         }
-        this.insertChar(tab);
+        this.insertRawText(tab);
     }
 
     private outdentLines(startRow: number, endRow: number, tabSize: number): EOpOutdent {
@@ -472,30 +846,33 @@ class EditorPresenter {
         const doc = this.model.doc;
 
         if (this.model.hasSelections() && this.hasNonEmptySelection()) {
-            for (let i = 0; i < this.model.selections.length; i++) {
-                const selection = this.model.selections[i];
-                if (!selection) continue;
-                const startRow = doc.findLineNumber(selection.min());
-                const endRow = doc.findLineNumber(selection.max());
-                if (!EOpOutdent.canOutdent(this.model, startRow, endRow)) continue;
+            this.model.opDispatcher.runGrouped(() => {
+                for (let i = 0; i < this.model.selections.length; i++) {
+                    const selection = this.model.selections[i];
+                    if (!selection) continue;
+                    const startRow = doc.findLineNumber(selection.min());
+                    const endRow = doc.findLineNumber(selection.max());
+                    if (!EOpOutdent.canOutdent(this.model, startRow, endRow)) continue;
 
-                const anchorRow = doc.findLineNumber(selection.anchor);
-                const headRow = doc.findLineNumber(selection.head);
-                const op = this.outdentLines(startRow, endRow, tabSize);
-                const totalRemoved = op.getTotalRemoved();
-                const anchorRemoved = op.getRemovedCount(anchorRow);
-                const headRemoved = op.getRemovedCount(headRow);
+                    const anchorRow = doc.findLineNumber(selection.anchor);
+                    const headRow = doc.findLineNumber(selection.head);
+                    const op = this.outdentLines(startRow, endRow, tabSize);
+                    const totalRemoved = op.getTotalRemoved();
+                    const anchorRemoved = op.getRemovedCount(anchorRow);
+                    const headRemoved = op.getRemovedCount(headRow);
 
-                if (!selection.isReversed()) {
-                    selection.anchor = Math.max(0, selection.anchor - anchorRemoved);
-                    selection.head = Math.max(0, selection.head - totalRemoved);
-                } else {
-                    selection.head = Math.max(0, selection.head - headRemoved);
-                    selection.anchor = Math.max(0, selection.anchor - totalRemoved);
+                    if (!selection.isReversed()) {
+                        selection.anchor = Math.max(0, selection.anchor - anchorRemoved);
+                        selection.head = Math.max(0, selection.head - totalRemoved);
+                    } else {
+                        selection.head = Math.max(0, selection.head - headRemoved);
+                        selection.anchor = Math.max(0, selection.anchor - totalRemoved);
+                    }
+                    this.model.carets[i] = selection.head;
                 }
-                this.model.carets[i] = selection.head;
-            }
-            this.renderView();
+            });
+            this.notifyCodeChanged();
+            this.scheduleRender();
             return;
         }
 
@@ -504,12 +881,15 @@ class EditorPresenter {
         const caretLine = doc.findLineNumber(caret);
         if (!EOpOutdent.canOutdent(this.model, caretLine, caretLine)) return;
 
-        const op = this.outdentLines(caretLine, caretLine, tabSize);
-        const removed = op.getRemovedCount(caretLine);
-        if (removed > 0) {
-            this.model.carets[0] = Math.max(0, caret - removed);
-        }
-        this.renderView();
+        this.model.opDispatcher.runGrouped(() => {
+            const op = this.outdentLines(caretLine, caretLine, tabSize);
+            const removed = op.getRemovedCount(caretLine);
+            if (removed > 0) {
+                this.model.carets[0] = Math.max(0, caret - removed);
+            }
+        });
+        this.notifyCodeChanged();
+        this.scheduleRender();
     }
 }
 

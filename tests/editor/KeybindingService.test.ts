@@ -54,6 +54,15 @@ describe('Keymap and KeybindingService', () => {
             type: 'deleteLeft',
             unit: TextUnit.WORD,
         });
+        expect(service.resolve(true, false, false, false, 'Slash', '/')).toEqual({
+            type: 'toggleComment',
+        });
+        expect(service.resolve(true, false, false, false, 'KeyF', 'f')).toEqual({
+            type: 'find',
+        });
+        expect(service.resolve(true, false, false, false, 'KeyH', 'h')).toEqual({
+            type: 'replace',
+        });
     });
 
     it('returns unknown intent for unbound modifier combinations', () => {

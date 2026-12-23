@@ -8,6 +8,7 @@ import type { YTracer } from '../../../lib/core/yasl/tracer/YTracers';
 import SplitPane from '../../ui/SplitPane.vue';
 import EditorToolbar from './EditorToolbar.vue';
 import EditorConsole, { type ConsoleLogEntry } from './EditorConsole.vue';
+import EditorFindBar from './EditorFindBar.vue';
 
 const props = defineProps({
     code: {
@@ -20,21 +21,54 @@ const props = defineProps({
         required: false,
         default: null,
     },
+    tabSize: {
+        type: Number,
+        required: false,
+        default: 4,
+    },
+    useSoftTabs: {
+        type: Boolean,
+        required: false,
+        default: true,
+    },
 });
 
 const emit = defineEmits<{
     (e: 'run-complete', traces: YTracer[]): void;
+    (e: 'code-change', code: string): void;
 }>();
 
 const editorEl = ref<HTMLDivElement | null>(null);
 const consoleLogs = ref<ConsoleLogEntry[]>([]);
+const findOpen = ref(false);
+const findShowReplace = ref(false);
+const findTotal = ref(0);
+const findActiveIndex = ref(-1);
+
 let editorView: EditorView | null = null;
+let presenter: EditorPresenter | null = null;
 
 onMounted(() => {
     if (!editorEl.value) return;
     editorView = new EditorView(editorEl.value, {
         highlighter: new YaslSyntaxHighlighter(),
-        presenterFactory: (view) => new EditorPresenter(view),
+        presenterFactory: (view) => {
+            const instance = new EditorPresenter(view);
+            presenter = instance;
+            return instance;
+        },
+    });
+    presenter?.updateSettings({
+        tabSize: props.tabSize,
+        useSoftTabs: props.useSoftTabs,
+    });
+    presenter?.onCodeChange((newCode) => {
+        editorView?.setDiagnostics([]);
+        emit('code-change', newCode);
+    });
+    presenter?.onFindRequest((mode) => {
+        findOpen.value = true;
+        findShowReplace.value = mode === 'replace';
     });
     setCode(props.code);
     editorView.setHighlightedLine(props.activeLine);
@@ -43,17 +77,22 @@ onMounted(() => {
 onBeforeUnmount(() => {
     editorView?.dispose();
     editorView = null;
+    presenter = null;
 });
 
 function setCode(newCode: string) {
-    if (editorView) {
+    if (editorView && editorView.getCode() !== newCode) {
         editorView.setCode(newCode);
+        editorView.setDiagnostics([]);
     }
 }
 
 watch(() => props.code, setCode);
 watch(() => props.activeLine, (line) => {
     editorView?.setHighlightedLine(line);
+});
+watch(() => [props.tabSize, props.useSoftTabs] as const, ([size, soft]) => {
+    presenter?.updateSettings({ tabSize: size, useSoftTabs: soft });
 });
 
 function pushLog(text: string, level: 'info' | 'error' = 'info') {
@@ -75,10 +114,54 @@ function runCode() {
     clearLogs();
 
     const result = compileAndRunYasl(code);
+    editorView.setDiagnostics(result.diagnostics);
     for (const entry of result.logs) {
         pushLog(entry.text, entry.level);
     }
     emit('run-complete', result.traces);
+}
+
+function onSearch(query: string) {
+    if (!presenter) return;
+    const status = presenter.setSearchQuery(query);
+    findTotal.value = status.total;
+    findActiveIndex.value = status.activeIndex;
+}
+
+function onFindNext() {
+    if (!presenter) return;
+    const status = presenter.findNext();
+    findTotal.value = status.total;
+    findActiveIndex.value = status.activeIndex;
+}
+
+function onFindPrev() {
+    if (!presenter) return;
+    const status = presenter.findPrevious();
+    findTotal.value = status.total;
+    findActiveIndex.value = status.activeIndex;
+}
+
+function onReplace(replacement: string) {
+    if (!presenter) return;
+    const status = presenter.replaceCurrent(replacement);
+    findTotal.value = status.total;
+    findActiveIndex.value = status.activeIndex;
+}
+
+function onReplaceAll(replacement: string) {
+    if (!presenter) return;
+    presenter.replaceAll(replacement);
+    findTotal.value = 0;
+    findActiveIndex.value = -1;
+}
+
+function onCloseFind() {
+    findOpen.value = false;
+    presenter?.clearSearch();
+    findTotal.value = 0;
+    findActiveIndex.value = -1;
+    editorView?.focus();
 }
 </script>
 
@@ -101,6 +184,19 @@ function runCode() {
                 <slot name="extra" />
             </template>
         </EditorToolbar>
+
+        <EditorFindBar
+            :open="findOpen"
+            :show-replace="findShowReplace"
+            :total-matches="findTotal"
+            :active-match-index="findActiveIndex"
+            @search="onSearch"
+            @next="onFindNext"
+            @prev="onFindPrev"
+            @replace="onReplace"
+            @replace-all="onReplaceAll"
+            @close="onCloseFind"
+        />
 
         <div class="editor-body">
             <SplitPane

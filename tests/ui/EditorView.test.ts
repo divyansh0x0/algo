@@ -3,7 +3,7 @@ import EditorPresenter from '../../app/lib/core/editor/presenter/EditorPresenter
 import { YaslSyntaxHighlighter } from '../../app/lib/core/editor/services/YaslSyntaxHighlighter';
 import { EditorView } from '../../app/lib/core/editor/view/EditorView';
 
-describe('EditorView security and DOM rendering', () => {
+describe('EditorView security, incremental highlighting, and DOM rendering', () => {
     it('renders <script> and comparison operators as safe escaped text nodes', () => {
         const container = document.createElement('div');
         document.body.appendChild(container);
@@ -18,6 +18,46 @@ describe('EditorView security and DOM rendering', () => {
         expect(container.querySelector('script')).toBeNull();
         expect(container.querySelector('.yl-text-layer')?.textContent).toBe(payload);
         expect(view.getCode()).toBe(payload);
+
+        view.dispose();
+        container.remove();
+    });
+
+    it('highlights multiline block comments across line boundaries', () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+
+        const view = new EditorView(container, {
+            highlighter: new YaslSyntaxHighlighter(),
+            presenterFactory: (v) => new EditorPresenter(v),
+        });
+        view.setCode('/* start\nmiddle line\nend */ let x = 1');
+
+        const rows = container.querySelectorAll('.yl-document-row');
+        expect(rows.length).toBe(3);
+        expect(rows[1]?.querySelector('.comment')?.textContent).toBe('middle line\n');
+        expect(rows[2]?.querySelector('.comment')?.textContent).toBe('end */');
+        expect(rows[2]?.querySelector('.keyword')?.textContent).toBe('let');
+
+        view.dispose();
+        container.remove();
+    });
+
+    it('renders diagnostic squiggles with hover message and uses a textarea for IME input', () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+
+        const view = new EditorView(container, {
+            highlighter: new YaslSyntaxHighlighter(),
+            presenterFactory: (v) => new EditorPresenter(v),
+        });
+        view.setCode('let a = 1\nlet b = @');
+        view.setDiagnostics([{ line: 1, column: 8, endColumn: 9, message: 'Invalid token', severity: 'error' }]);
+
+        const squiggle = container.querySelector('.yl-diagnostic-squiggle') as HTMLDivElement;
+        expect(squiggle).not.toBeNull();
+        expect(squiggle.title).toBe('Invalid token');
+        expect(container.querySelector('textarea.yl-editor-input-detector')).not.toBeNull();
 
         view.dispose();
         container.remove();
@@ -40,6 +80,23 @@ describe('EditorView security and DOM rendering', () => {
 
         view.setHighlightedLine(null);
         expect(marker.style.display).toBe('none');
+
+        view.dispose();
+        container.remove();
+    });
+
+    it('renders matching bracket highlights around the caret', () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+
+        const view = new EditorView(container, {
+            highlighter: new YaslSyntaxHighlighter(),
+            presenterFactory: (v) => new EditorPresenter(v),
+        });
+        view.setCode('(a + b)');
+
+        const brackets = container.querySelectorAll('.yl-bracket-match');
+        expect(brackets.length).toBe(2);
 
         view.dispose();
         container.remove();
