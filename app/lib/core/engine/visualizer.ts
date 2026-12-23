@@ -66,16 +66,18 @@ export interface IndexLinkSpec {
 }
 
 const CELL_SIZE = 72;
+const INDEX_SEG_HEIGHT = 20;
+const INDEX_SEG_WIDTH = 22;
 const CELL_SPACING = 10;
-const INDEX_BAND = 18;
-const CONTAINER_PAD = 12;
-const NESTED_PAD = 8;
-const LABEL_BAND = 22;
+const CONTAINER_PAD = 8;
+const NESTED_PAD = 6;
+const LABEL_OFFSET_Y = 10;
+const LABEL_HEIGHT = 16;
 const CONTAINER_RADIUS = 0;
 const CELL_RADIUS = 0;
-const MEMORY_GAP_X = 36;
-const MEMORY_GAP_Y = 52;
-const MAX_ROW_WIDTH = 760;
+const MEMORY_GAP_X = 48;
+const MEMORY_GAP_Y = 72;
+const MAX_ROW_WIDTH = 780;
 
 interface BoxEntityRef {
     entity: Entity;
@@ -88,7 +90,8 @@ interface BuiltNode {
     height: number;
     entities: BoxEntityRef[];
     cells: Map<string, BoxEntityRef>;
-    indexLabels: BoxEntityRef[];
+    slots: Map<string, BoxEntityRef>;
+    indexBoxes: Entity[];
 }
 
 interface VMemoryBox {
@@ -106,6 +109,7 @@ interface VMemoryBox {
     containerEntity: Entity;
     entities: BoxEntityRef[];
     cellMap: Map<string, Entity>;
+    slotMap: Map<string, Entity>;
     indexEntities: Entity[];
     activeKeys: Set<string>;
 }
@@ -184,7 +188,7 @@ export class Visualizer {
         let sumY = 0;
         let count = 0;
         for (const target of targets) {
-            const entity = this.resolveTargetEntity(target);
+            const entity = this.resolveTargetAnchor(target);
             if (!entity) continue;
             const pos = this.world.getComponent(entity, ECPosition);
             if (!pos) continue;
@@ -327,7 +331,10 @@ export class Visualizer {
             textComp.text = String(toValue);
         }
         this.world.addComponent(cell, new ECClipRect(CELL_SIZE - 4, CELL_SIZE - 4, CELL_RADIUS));
-        this.world.addComponent(cell, new ECCounterSlide(values, direction, CELL_SIZE, 420, 18, DEFAULT_CANVAS_FONT_FAMILY, Easings.easeInOutCubic, delayMs));
+        this.world.addComponent(
+            cell,
+            new ECCounterSlide(values, direction, CELL_SIZE, 420, 18, DEFAULT_CANVAS_FONT_FAMILY, Easings.easeInOutCubic, delayMs),
+        );
         this.applyBoxHighlights(box, [[]]);
     }
 
@@ -361,11 +368,13 @@ export class Visualizer {
         }
 
         if (!fromAnchor || !toAnchor) return;
-        const fromPos = this.world.getComponent(fromAnchor, ECPosition);
-        const toPos = this.world.getComponent(toAnchor, ECPosition);
+        const fromCellPos = fromCell ? this.world.getComponent(fromCell, ECPosition) : undefined;
+        const toCellPos = toCell ? this.world.getComponent(toCell, ECPosition) : undefined;
+        const fromPos = fromCellPos ?? this.world.getComponent(fromAnchor, ECPosition);
+        const toPos = toCellPos ?? this.world.getComponent(toAnchor, ECPosition);
         if (!fromPos || !toPos) return;
 
-        // Show one clean directional arrow matching this copy's active window.
+        // Show one clean directional arrow anchored to the full 2-segment block (or container).
         const durationMs = options?.durationMs ?? 360;
         const delayMs = options?.delayMs ?? 0;
         const arrowEntity = this.spawnArrow(fromAnchor, toAnchor, "write", "write", delayMs);
@@ -445,7 +454,6 @@ export class Visualizer {
                 autoHideArrow: true,
             });
 
-            // Update logical model immediately so snapshots and subsequent steps stay exact.
             box.value[index1] = val2;
             box.value[index2] = val1;
         } else {
@@ -481,23 +489,21 @@ export class Visualizer {
 
         const arrBox = this.boxes.get(link.arrayName);
         if (!arrBox) return;
-        const targetCell = arrBox.cellMap.get(String(link.index));
-        if (!targetCell) return;
+        const targetAnchor = arrBox.slotMap.get(String(link.index)) ?? arrBox.cellMap.get(String(link.index));
+        if (!targetAnchor) return;
 
         const role: ArrowRole = link.role ?? "read";
         const label = role === "write" ? "write" : "read";
 
-        // Simple variable index: draw one orthogonal arrow straight from the variable container edge to the slot.
         if (link.indexVar && (!link.indexExpr || link.indexExpr === link.indexVar)) {
             const varBox = this.boxes.get(link.indexVar);
             const varAnchor = varBox?.containerEntity;
             if (varAnchor) {
-                this.spawnArrow(varAnchor, targetCell, role, label, delayMs);
+                this.spawnArrow(varAnchor, targetAnchor, role, label, delayMs);
             }
             return;
         }
 
-        // Computed index expression (e.g. `j + 1`): spawn a temporary box and chain arrows through it.
         if (link.indexExpr) {
             const exprKey = `__expr_${link.indexExpr}`;
             this.setVariable(exprKey, link.index, true, 99, [[]], {
@@ -519,7 +525,7 @@ export class Visualizer {
                     this.spawnArrow(srcAnchor, exprAnchor, "read", "read", delayMs);
                 }
             }
-            this.spawnArrow(exprAnchor, targetCell, role, label, delayMs);
+            this.spawnArrow(exprAnchor, targetAnchor, role, label, delayMs);
         }
     }
 
@@ -568,10 +574,6 @@ export class Visualizer {
         return arrowEntity;
     }
 
-    private resolveTargetEntity(target: ValueTarget): Entity | undefined {
-        return this.resolveTargetAnchor(target);
-    }
-
     private resolveTargetAnchor(target: ValueTarget): Entity | undefined {
         const box = this.boxes.get(target.name);
         if (!box) return undefined;
@@ -580,7 +582,7 @@ export class Visualizer {
             return box.containerEntity;
         }
         const key = pathKey(path);
-        return box.cellMap.get(key) ?? box.containerEntity;
+        return box.slotMap.get(key) ?? box.cellMap.get(key) ?? box.containerEntity;
     }
 
     private resolveTargetCell(target: ValueTarget): Entity | undefined {
@@ -621,8 +623,9 @@ export class Visualizer {
         const contentW = Math.max(CELL_SIZE, inner.width);
         const contentH = Math.max(CELL_SIZE, inner.height);
         const width = contentW + CONTAINER_PAD * 2;
-        const height = contentH + CONTAINER_PAD * 2 + LABEL_BAND;
+        const height = contentH + CONTAINER_PAD * 2;
 
+        // Sharp container hugging the memory cells tightly (no empty dark header strip).
         const containerEntity = world.createEntity();
         world.addComponent(containerEntity, new ECPosition(0, 0))
             .addComponent(containerEntity, new ECRectangle(width, height, ECDrawableStyle.FillAndStroke, CONTAINER_RADIUS))
@@ -631,26 +634,35 @@ export class Visualizer {
             .addComponent(containerEntity, ECAxisAlignedBoundingBox.fromRectangle(width, height))
             .addComponent(containerEntity, new ECZOrder(isTemp ? 12 : 0));
 
+        // Bright variable name label sitting close above the box with NO background fill,
+        // registered with an AABB so the channel router never runs a wire across it.
+        const labelWidth = Math.max(18, Math.ceil(label.length * 7.8 + 4));
+        const labelCenterX = -width * 0.5 + labelWidth * 0.5;
+        const labelCenterY = -height * 0.5 - LABEL_OFFSET_Y;
         const labelEntity = world.createEntity();
         world.addComponent(labelEntity, new ECPosition(0, 0))
             .addComponent(
                 labelEntity,
-                new ECText(label, 12, DEFAULT_CANVAS_FONT_FAMILY, -width * 0.5 + CONTAINER_PAD, -height * 0.5 + 14, "left"),
+                new ECText(label, 12, DEFAULT_CANVAS_FONT_FAMILY, -labelWidth * 0.5, 0, "left"),
             )
-            .addComponent(labelEntity, new ECTextColor(undefined, isTemp ? "primary" : "textSecondary"))
+            .addComponent(labelEntity, new ECTextColor(undefined, isTemp ? "primary" : "textPrimary"))
+            .addComponent(labelEntity, ECAxisAlignedBoundingBox.fromRectangle(labelWidth, LABEL_HEIGHT))
             .addComponent(labelEntity, new ECZOrder(110));
 
-        const offsetY = LABEL_BAND * 0.5;
         const entities: BoxEntityRef[] = [
             { entity: containerEntity, localX: 0, localY: 0 },
-            { entity: labelEntity, localX: 0, localY: 0 },
+            { entity: labelEntity, localX: labelCenterX, localY: labelCenterY },
         ];
         const cellMap = new Map<string, Entity>();
+        const slotMap = new Map<string, Entity>();
         for (const [key, ref] of inner.cells.entries()) {
             cellMap.set(key, ref.entity);
         }
+        for (const [key, ref] of inner.slots.entries()) {
+            slotMap.set(key, ref.entity);
+        }
         for (const ref of inner.entities) {
-            entities.push({ entity: ref.entity, localX: ref.localX, localY: ref.localY + offsetY });
+            entities.push({ entity: ref.entity, localX: ref.localX, localY: ref.localY });
         }
 
         return {
@@ -668,8 +680,86 @@ export class Visualizer {
             containerEntity,
             entities,
             cellMap,
-            indexEntities: inner.indexLabels.map(r => r.entity),
+            slotMap,
+            indexEntities: inner.indexBoxes,
             activeKeys: new Set<string>(),
+        };
+    }
+
+    /**
+     * Builds a 2-segment array element block when an index is provided:
+     * - Big top segment (72x72) containing the value.
+     * - Small attached segment containing the index (below for horizontal, left for vertical).
+     * - Unified slot bounds entity wrapping both segments so arrows never cross index text.
+     */
+    private buildElementBlock(
+        value: VisualValueType,
+        path: number[],
+        indexLabel: string | null,
+        indexSide: "bottom" | "left",
+    ): BuiltNode {
+        const world = this.world!;
+        const hasIndex = indexLabel !== null && this.showArrayIndices;
+
+        const blockW = hasIndex && indexSide === "left" ? CELL_SIZE + INDEX_SEG_WIDTH : CELL_SIZE;
+        const blockH = hasIndex && indexSide === "bottom" ? CELL_SIZE + INDEX_SEG_HEIGHT : CELL_SIZE;
+
+        const valLocalX = hasIndex && indexSide === "left" ? INDEX_SEG_WIDTH * 0.5 : 0;
+        const valLocalY = hasIndex && indexSide === "bottom" ? -INDEX_SEG_HEIGHT * 0.5 : 0;
+
+        const cellEntity = world.createEntity();
+        world.addComponent(cellEntity, new ECPosition(0, 0))
+            .addComponent(cellEntity, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke, CELL_RADIUS))
+            .addComponent(cellEntity, new ECBackgroundColor(undefined, "surface"))
+            .addComponent(cellEntity, new ECBorderColor(undefined, "border"))
+            .addComponent(cellEntity, ECAxisAlignedBoundingBox.fromRectangle(CELL_SIZE, CELL_SIZE))
+            .addComponent(cellEntity, new ECText(formatCellValue(value), 18, DEFAULT_CANVAS_FONT_FAMILY))
+            .addComponent(cellEntity, new ECTextColor(undefined, "textPrimary"))
+            .addComponent(cellEntity, new ECZOrder(102));
+
+        const entities: BoxEntityRef[] = [
+            { entity: cellEntity, localX: valLocalX, localY: valLocalY },
+        ];
+        const indexBoxes: Entity[] = [];
+
+        if (hasIndex) {
+            const idxW = indexSide === "bottom" ? CELL_SIZE : INDEX_SEG_WIDTH;
+            const idxH = indexSide === "bottom" ? INDEX_SEG_HEIGHT : CELL_SIZE;
+            const idxLocalX = indexSide === "left" ? -CELL_SIZE * 0.5 : 0;
+            const idxLocalY = indexSide === "bottom" ? CELL_SIZE * 0.5 : 0;
+
+            const idxEntity = world.createEntity();
+            world.addComponent(idxEntity, new ECPosition(0, 0))
+                .addComponent(idxEntity, new ECRectangle(idxW, idxH, ECDrawableStyle.FillAndStroke, CELL_RADIUS))
+                .addComponent(idxEntity, new ECBackgroundColor(undefined, "background"))
+                .addComponent(idxEntity, new ECBorderColor(undefined, "border"))
+                .addComponent(idxEntity, ECAxisAlignedBoundingBox.fromRectangle(idxW, idxH))
+                .addComponent(idxEntity, new ECText(indexLabel, 11, DEFAULT_CANVAS_FONT_FAMILY))
+                .addComponent(idxEntity, new ECTextColor(undefined, "textSecondary"))
+                .addComponent(idxEntity, new ECZOrder(101));
+
+            entities.push({ entity: idxEntity, localX: idxLocalX, localY: idxLocalY });
+            indexBoxes.push(idxEntity);
+        }
+
+        // Invisible unified slot bounds entity wrapping both segments for wire routing & obstacles.
+        const slotEntity = world.createEntity();
+        world.addComponent(slotEntity, new ECPosition(0, 0))
+            .addComponent(slotEntity, ECAxisAlignedBoundingBox.fromRectangle(blockW, blockH))
+            .addComponent(slotEntity, new ECZOrder(100));
+        entities.push({ entity: slotEntity, localX: 0, localY: 0 });
+
+        const key = pathKey(path);
+        const valRef: BoxEntityRef = { entity: cellEntity, localX: valLocalX, localY: valLocalY };
+        const slotRef: BoxEntityRef = { entity: slotEntity, localX: 0, localY: 0 };
+
+        return {
+            width: blockW,
+            height: blockH,
+            entities,
+            cells: new Map([[key, valRef]]),
+            slots: new Map([[key, slotRef]]),
+            indexBoxes,
         };
     }
 
@@ -678,61 +768,38 @@ export class Visualizer {
         depth: number,
         path: number[],
         showIndexForChildren: boolean,
+        selfIndexLabel: string | null = null,
+        selfIndexSide: "bottom" | "left" = "bottom",
     ): BuiltNode {
         const world = this.world!;
 
         if (!Array.isArray(value)) {
-            const cellEntity = world.createEntity();
-            world.addComponent(cellEntity, new ECPosition(0, 0))
-                .addComponent(cellEntity, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke, CELL_RADIUS))
-                .addComponent(cellEntity, new ECBackgroundColor(undefined, "surface"))
-                .addComponent(cellEntity, new ECBorderColor(undefined, "border"))
-                .addComponent(cellEntity, ECAxisAlignedBoundingBox.fromRectangle(CELL_SIZE, CELL_SIZE))
-                .addComponent(cellEntity, new ECText(formatCellValue(value), 18, DEFAULT_CANVAS_FONT_FAMILY))
-                .addComponent(cellEntity, new ECTextColor(undefined, "textPrimary"))
-                .addComponent(cellEntity, new ECZOrder(100));
-
-            const ref: BoxEntityRef = { entity: cellEntity, localX: 0, localY: 0 };
-            const cells = new Map<string, BoxEntityRef>([[pathKey(path), ref]]);
-            return {
-                width: CELL_SIZE,
-                height: CELL_SIZE,
-                entities: [ref],
-                cells,
-                indexLabels: [],
-            };
+            return this.buildElementBlock(value, path, selfIndexLabel, selfIndexSide);
         }
 
-        // Empty array draws one subtle placeholder slot.
         if (value.length === 0) {
-            const emptyEntity = world.createEntity();
-            world.addComponent(emptyEntity, new ECPosition(0, 0))
-                .addComponent(emptyEntity, new ECRectangle(CELL_SIZE, CELL_SIZE, ECDrawableStyle.FillAndStroke, CELL_RADIUS))
-                .addComponent(emptyEntity, new ECBackgroundColor(undefined, "surface"))
-                .addComponent(emptyEntity, new ECBorderColor(undefined, "border"))
-                .addComponent(emptyEntity, ECAxisAlignedBoundingBox.fromRectangle(CELL_SIZE, CELL_SIZE))
-                .addComponent(emptyEntity, new ECText("[]", 14, DEFAULT_CANVAS_FONT_FAMILY))
-                .addComponent(emptyEntity, new ECTextColor(undefined, "textSecondary"))
-                .addComponent(emptyEntity, new ECZOrder(100));
-
-            const ref: BoxEntityRef = { entity: emptyEntity, localX: 0, localY: 0 };
-            return {
-                width: CELL_SIZE,
-                height: CELL_SIZE,
-                entities: [ref],
-                cells: new Map([[pathKey(path), ref]]),
-                indexLabels: [],
-            };
+            return this.buildElementBlock("[]", path, selfIndexLabel, selfIndexSide);
         }
 
         // Depth 0 is Horizontal; depth 1 is Vertical; depth 2 is Horizontal...
         const isHorizontal = depth % 2 === 0;
+        const childIndexSide: "bottom" | "left" = isHorizontal ? "bottom" : "left";
         const children: BuiltNode[] = [];
         for (let i = 0; i < value.length; i++) {
-            children.push(this.buildRecursiveNode(value[i]!, depth + 1, [...path, i], true));
+            const childVal = value[i]!;
+            const isChildScalar = !Array.isArray(childVal);
+            children.push(
+                this.buildRecursiveNode(
+                    childVal,
+                    depth + 1,
+                    [...path, i],
+                    true,
+                    showIndexForChildren && isChildScalar ? String(i) : null,
+                    childIndexSide,
+                ),
+            );
         }
 
-        const extraIndexBand = showIndexForChildren && this.showArrayIndices ? INDEX_BAND : 0;
         let totalSpan = 0;
         let maxCross = 0;
         for (let i = 0; i < children.length; i++) {
@@ -744,15 +811,16 @@ export class Visualizer {
             if (cross > maxCross) maxCross = cross;
         }
 
-        const innerW = isHorizontal ? totalSpan : maxCross + extraIndexBand;
-        const innerH = isHorizontal ? maxCross + extraIndexBand : totalSpan;
+        const innerW = isHorizontal ? totalSpan : maxCross;
+        const innerH = isHorizontal ? maxCross : totalSpan;
         const pad = depth > 0 ? NESTED_PAD : 0;
         const width = innerW + pad * 2;
         const height = innerH + pad * 2;
 
         const entities: BoxEntityRef[] = [];
         const cells = new Map<string, BoxEntityRef>();
-        const indexLabels: BoxEntityRef[] = [];
+        const slots = new Map<string, BoxEntityRef>();
+        const indexBoxes: Entity[] = [];
 
         if (depth > 0) {
             const subFrame = world.createEntity();
@@ -769,8 +837,8 @@ export class Visualizer {
         for (let i = 0; i < children.length; i++) {
             const child = children[i]!;
             const span = isHorizontal ? child.width : child.height;
-            const childCenterX = isHorizontal ? cursor + span * 0.5 : extraIndexBand * 0.5;
-            const childCenterY = isHorizontal ? -extraIndexBand * 0.5 : cursor + span * 0.5;
+            const childCenterX = isHorizontal ? cursor + span * 0.5 : 0;
+            const childCenterY = isHorizontal ? 0 : cursor + span * 0.5;
 
             for (const ref of child.entities) {
                 entities.push({
@@ -786,27 +854,19 @@ export class Visualizer {
                     localY: childCenterY + ref.localY,
                 });
             }
-            for (const lbl of child.indexLabels) {
-                indexLabels.push(lbl);
+            for (const [key, ref] of child.slots.entries()) {
+                slots.set(key, {
+                    entity: ref.entity,
+                    localX: childCenterX + ref.localX,
+                    localY: childCenterY + ref.localY,
+                });
             }
-
-            if (showIndexForChildren && this.showArrayIndices) {
-                const idxEntity = world.createEntity();
-                const lx = isHorizontal ? childCenterX : -maxCross * 0.5;
-                const ly = isHorizontal ? childCenterY + child.height * 0.5 + 11 : childCenterY;
-                world.addComponent(idxEntity, new ECPosition(0, 0))
-                    .addComponent(idxEntity, new ECText(String(i), 11, DEFAULT_CANVAS_FONT_FAMILY))
-                    .addComponent(idxEntity, new ECTextColor(undefined, "textSecondary"))
-                    .addComponent(idxEntity, new ECZOrder(110));
-                const lblRef: BoxEntityRef = { entity: idxEntity, localX: lx, localY: ly };
-                entities.push(lblRef);
-                indexLabels.push(lblRef);
-            }
+            indexBoxes.push(...child.indexBoxes);
 
             cursor += span + CELL_SPACING;
         }
 
-        return { width, height, entities, cells, indexLabels };
+        return { width, height, entities, cells, slots, indexBoxes };
     }
 
     private layoutMemorySpace(animate: boolean): void {

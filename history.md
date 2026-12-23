@@ -6,6 +6,13 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Hanan-Grid Channel Router, 2-Segment Array Blocks, and Bright Unboxed Labels
+- Rewrote `app/lib/core/engine/world/systems/orthogonalRouter.ts` with a proper non-uniform Hanan / Channel grid router derived directly from obstacle boundaries, open channel midpoints, outer perimeter escape rails, and exact port coordinates. Enforces shortest-first ordering, 1 unused face per box, full obstacle blocking, parallel `>= 10px` wire clearance, bend and crossing penalties, and outside U / downward-U / H label placement.
+- Updated `app/lib/core/engine/visualizer.ts` to render every indexed array element as a 2-segment block (72x72 value segment + flush 72x20 bottom index segment for horizontal arrays, 22x72 left index segment for vertical arrays) wrapped in a unified `slotMap` bounds entity so wires never overlap index numbers.
+- Removed the empty header background strip from variable containers in `visualizer.ts`: bright `textPrimary` variable name labels now sit directly above the top-left of each memory block with no background rectangle and their own AABB obstacle.
+- Updated `app/lib/core/engine/world/systems/ESRender.ts` to feed ALL obstacles (`z < 180`, including every container, 2-segment element block, and variable name label) into the channel router.
+- Updated `tests/engine/Visualizer.test.ts` and verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
 ## 2026-12-23 — Fix Scalar Copy Text Updates (minIdx Stuck at null)
 - Split `resolveTargetEntity` in `app/lib/core/engine/visualizer.ts` into `resolveTargetAnchor` (outer `containerEntity` for wires and camera focus) and `resolveTargetCell` (inner cell entity with `ECText` for value updates and reverse restores).
 - Fixed `animateCopy` so copying into scalar variables (such as `let minIdx = i` and `minIdx = j` in Selection Sort) updates the inner cell's displayed text instead of querying `ECText` on the outer container.

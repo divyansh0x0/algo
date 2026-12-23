@@ -146,7 +146,7 @@ export class ESRender implements EntitySystem {
             return za - zb;
         });
 
-        // Pre-route all visible orthogonal arrows together so they never overlap or share a box face.
+        // Collect EVERY box, cell, 2-segment index block, container, and variable label as an obstacle.
         const arrowRequests: ArrowRouteRequest[] = [];
         const obstacles: BoxBounds[] = [];
         const seenObstacles = new Set<number>();
@@ -154,19 +154,18 @@ export class ESRender implements EntitySystem {
         for (let i = 0; i < this.sortedEntities.length; i++) {
             const entity = this.sortedEntities[i]!;
             const z = world.getComponent(entity, ECZOrder)?.z ?? 100;
+            if (z >= 180) continue; // skip arrows and flying ghosts
             const pos = world.getComponent(entity, ECPosition);
             const aabb = world.getComponent(entity, ECAxisAlignedBoundingBox);
-            if (pos && aabb && z >= 100 && z < 180) {
-                if (!seenObstacles.has(entity.id)) {
-                    seenObstacles.add(entity.id);
-                    obstacles.push({
-                        id: entity.id,
-                        x: pos.x,
-                        y: pos.y,
-                        halfWidth: aabb.halfWidth,
-                        halfHeight: aabb.halfHeight,
-                    });
-                }
+            if (pos && aabb && !seenObstacles.has(entity.id)) {
+                seenObstacles.add(entity.id);
+                obstacles.push({
+                    id: entity.id,
+                    x: pos.x,
+                    y: pos.y,
+                    halfWidth: aabb.halfWidth,
+                    halfHeight: aabb.halfHeight,
+                });
             }
         }
 

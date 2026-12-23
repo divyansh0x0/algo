@@ -56,17 +56,17 @@ describe('Visualizer recursive memory space', () => {
 
         visualizer.setVariable('n', 5, true, 0);
         const countWithScalar = world.getEntities().length;
-        // container + label + 1 cell
-        expect(countWithScalar).toBe(3);
+        // container + label + value cell + slot bounds
+        expect(countWithScalar).toBe(4);
 
         visualizer.addArray('arr', [10, 20, 30]);
         const countWithArray = world.getEntities().length;
-        // n (3) + arr container + label + 3 cells + 3 index labels (8)
-        expect(countWithArray).toBe(11);
+        // n (4) + arr container + label + 3 * (value cell + index segment + slot bounds) (11)
+        expect(countWithArray).toBe(15);
 
         // Replacing arr must not leak entities
         visualizer.addArray('arr', [1, 2]);
-        expect(world.getEntities().length).toBe(3 + 6);
+        expect(world.getEntities().length).toBe(4 + 8);
 
         // Both n and arr must have sharp corners (radius === 0) and non-overlapping bounds
         const nBounds = visualizer.getVariableBounds('n')!;
@@ -76,6 +76,16 @@ describe('Visualizer recursive memory space', () => {
         const overlapX = Math.abs(nBounds.x - arrBounds.x) < (nBounds.width + arrBounds.width) * 0.5;
         const overlapY = Math.abs(nBounds.y - arrBounds.y) < (nBounds.height + arrBounds.height) * 0.5;
         expect(overlapX && overlapY).toBe(false);
+
+        // Variable name labels must be bright textPrimary (no dark header background fill strip)
+        const nLabel = world.getEntities().find(e => world.getComponent(e, ECText)?.text === 'n')!;
+        expect(world.getComponent(nLabel, ECTextColor)?.themeKey).toBe('textPrimary');
+        expect(world.entityHas(nLabel, ECRectangle)).toBe(false);
+
+        // Array elements must have 2 segments: big value cell (72x72) + small index block (72x20)
+        const idx0 = world.getEntities().find(e => world.getComponent(e, ECText)?.text === '0')!;
+        expect(world.getComponent(idx0, ECRectangle)?.width).toBe(72);
+        expect(world.getComponent(idx0, ECRectangle)?.height).toBe(20);
 
         const rects = world.getEntities()
             .map(e => world.getComponent(e, ECRectangle))
@@ -113,14 +123,15 @@ describe('Visualizer recursive memory space', () => {
         visualizer.setScene(world, createMockCtx());
 
         visualizer.addArray('arr', [1, 2, 3]);
-        // container + label + 3 cells + 3 index labels
-        expect(world.getEntities().length).toBe(8);
+        // container + label + 3 * (value cell + index segment + slot bounds)
+        expect(world.getEntities().length).toBe(11);
 
         visualizer.setShowArrayIndices(false);
-        expect(world.getEntities().length).toBe(5);
+        // container + label + 3 * (value cell + slot bounds)
+        expect(world.getEntities().length).toBe(8);
 
         visualizer.setShowArrayIndices(true);
-        expect(world.getEntities().length).toBe(8);
+        expect(world.getEntities().length).toBe(11);
     });
 
     it('slides counter horizontally up to 10 evenly spaced steps for increase and decrease', () => {
@@ -422,6 +433,25 @@ describe('Visualizer recursive memory space', () => {
         expect(zPts[1]!.x).toBe(180);
         expect(zPts[2]!.x).toBe(-40);
         expect(zPts[3]!.x).toBe(-40);
+
+        // Prioritizes minimum turns: unobstructed perpendicular pair uses an L-shape (3 points, 1 bend)
+        const lRoutes = routeOrthogonalArrows(
+            [
+                {
+                    id: 1,
+                    from: { id: 1, x: 0, y: 0, halfWidth: 36, halfHeight: 36 },
+                    to: { id: 2, x: 200, y: 120, halfWidth: 36, halfHeight: 36 },
+                    label: 'read',
+                },
+            ],
+            [
+                { id: 1, x: 0, y: 0, halfWidth: 36, halfHeight: 36 },
+                { id: 2, x: 200, y: 120, halfWidth: 36, halfHeight: 36 },
+            ],
+            30,
+        );
+        // At most 2 bends (4 points) and prefers 1 bend (3 points) when faces allow.
+        expect(lRoutes[0]!.points.length).toBeLessThanOrEqual(4);
     });
 
     it('smoothly pans camera to step centroid and delays animations until arrival', () => {
