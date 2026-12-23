@@ -2,16 +2,33 @@ import type { YMemPointer } from "./environment/YMemPointer";
 import type { YNativeValueWrapper } from "./natives/YNativeValueWrapper";
 import type {
     DefArrayNode,
+    DefFunctionNode,
     ExpAssignNode,
     ExpBinaryNode,
+    ExpBlockNode,
     ExpCallNode,
     ExpIdentifierNode,
     ExpLiteralNode,
     ExpPropertyAccessNode,
+    ExpTernaryNode,
     ExpUnaryNode,
     OpIndexingNode,
-    OpPostfixNode, ExpBlockNode, StmtBreakNode, StmtCaseNode,
-    StmtContinueNode, StmtDeclarationNode, StmtElseIfNode, StmtElseNode, StmtExpressionNode, StmtIfNode,
+    OpPostfixNode,
+    StmtAssignNode,
+    StmtBreakNode,
+    StmtCaseNode,
+    StmtContinueNode,
+    StmtDeclarationNode,
+    StmtElseIfNode,
+    StmtElseNode,
+    StmtExpressionNode,
+    StmtForInNode,
+    StmtForNode,
+    StmtIfNode,
+    StmtImportNode,
+    StmtReturnNode,
+    StmtSwitchNode,
+    StmtWhileNode,
 } from "./YNode";
 
 export type YExpression =
@@ -22,9 +39,11 @@ export type YExpression =
     | ExpCallNode
     | ExpIdentifierNode
     | ExpPropertyAccessNode
+    | ExpTernaryNode
     | OpPostfixNode
     | OpIndexingNode
     | DefArrayNode;
+
 export type YLValue =
     | ExpIdentifierNode
     | ExpPropertyAccessNode
@@ -40,6 +59,7 @@ export enum YNodeType {
     EXP_ASSIGN,
     STMT_RETURN,
     STMT_FOR,
+    STMT_FOR_IN,
     STMT_WHILE,
     STMT_THEN,
     STMT_IF,
@@ -49,6 +69,7 @@ export enum YNodeType {
     STMT_CASE,
     STMT_BLOCK,
     STMT_EXPRESSION,
+    STMT_IMPORT,
     EXP_BINARY,
     EXP_UNARY,
     EXP_PROPERTY_ACCESS,
@@ -79,12 +100,20 @@ export type YStatement =
     | StmtExpressionNode
     | ExpBlockNode
     | StmtDeclarationNode
+    | StmtAssignNode
     | StmtBreakNode
     | StmtCaseNode
     | StmtContinueNode
     | StmtElseIfNode
     | StmtIfNode
-    | StmtElseNode;
+    | StmtElseNode
+    | StmtForNode
+    | StmtForInNode
+    | StmtWhileNode
+    | StmtSwitchNode
+    | StmtReturnNode
+    | DefFunctionNode
+    | StmtImportNode;
 
 export class YProgram {
     private statements: YStatement[] = [];

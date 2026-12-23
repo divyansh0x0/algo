@@ -68,6 +68,7 @@ export interface YTracerArrayWrite extends YTracer {
     type: TracerType.ARRAY_WRITE;
     array_name: string;
     value: YNativeValueWrapper;
+    index?: number;
 }
 
 export interface YTracerArrayRead extends YTracer {

@@ -61,11 +61,12 @@ export class YTraceList {
         } as YTracerUnaryOperation);
     }
 
-    emitArrayWrite(array_name: string, value: YNativeValueWrapper, line: number) {
+    emitArrayWrite(array_name: string, value: YNativeValueWrapper, line: number, index?: number) {
         this.emit({
             type: TracerType.ARRAY_WRITE,
             array_name,
             value: value.copy(),
+            index,
             line
         } as YTracerArrayWrite);
     }

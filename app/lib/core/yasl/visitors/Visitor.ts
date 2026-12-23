@@ -20,8 +20,10 @@ import type {
     StmtElseIfNode,
     StmtElseNode,
     StmtExpressionNode,
+    StmtForInNode,
     StmtForNode,
     StmtIfNode,
+    StmtImportNode,
     StmtReturnNode,
     StmtSwitchNode,
     StmtThenNode,
@@ -68,7 +70,11 @@ export interface Visitor<T> {
 
     visitStmtFor(node: StmtForNode): T;
 
+    visitStmtForIn(node: StmtForInNode): T;
+
     visitStmtIf(node: StmtIfNode): T;
+
+    visitStmtImport(node: StmtImportNode): T;
 
     visitStmtIfElse(node: StmtElseIfNode): T;
 

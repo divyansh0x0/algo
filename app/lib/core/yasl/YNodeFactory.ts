@@ -1,37 +1,38 @@
 import {
-    StmtAssignNode,
-    StmtExpressionNode,
-    type YNode
-} from "./YNode";
-import {
     DefArrayNode,
     DefFunctionNode,
     ExpAssignNode,
     ExpBinaryNode,
+    ExpBlockNode,
     ExpCallNode,
     ExpIdentifierNode,
     ExpLiteralNode,
     ExpPropertyAccessNode,
     ExpTernaryNode,
     ExpUnaryNode,
+    type ImportSpecifier,
     OpIndexingNode,
     OpPostfixNode,
+    StmtAssignNode,
     StmtBreakNode,
     StmtCaseNode,
     StmtContinueNode,
     StmtDeclarationNode,
     StmtElseIfNode,
     StmtElseNode,
+    StmtExpressionNode,
+    StmtForInNode,
     StmtForNode,
     StmtIfNode,
+    StmtImportNode,
     StmtReturnNode,
     StmtSwitchNode,
     StmtThenNode,
-    StmtWhileNode
+    StmtWhileNode,
 } from "./YNode";
 import type { YNativeValueWrapper } from "./natives/YNativeValueWrapper";
-import type { YExpression, YValueType, } from "./YAst";
-import type { YToken, YTokenBinaryOp, YTokenUnaryOp, } from "./YToken";
+import type { YExpression, YStatement, YValueType } from "./YAst";
+import { type YToken, type YTokenBinaryOp, YTokenType, type YTokenUnaryOp } from "./YToken";
 
 export class YNodeFactory {
     private node_index = 0;
@@ -61,9 +62,9 @@ export class YNodeFactory {
     }
 
     getTernaryExpression(
-        condition: YNode,
-        true_statement: YNode,
-        false_statement: YNode,
+        condition: YExpression,
+        true_statement: YExpression,
+        false_statement: YExpression,
     ): ExpTernaryNode {
         return new ExpTernaryNode(
             condition,
@@ -75,14 +76,18 @@ export class YNodeFactory {
         );
     }
 
-    getArrayLiteral(elements: YExpression[]): DefArrayNode {
-        const startIndex = elements[0]?.startIndex ?? 0;
-        const endIndex = elements[elements.length - 1]?.endIndex ?? 0;
+    getBlockStatement(statements: YStatement[], startIndex: number, endIndex: number): ExpBlockNode {
+        return new ExpBlockNode(statements, this.getDebugId(), startIndex, endIndex);
+    }
+
+    getArrayLiteral(elements: YExpression[], startIndex?: number, endIndex?: number): DefArrayNode {
+        const start = startIndex ?? elements[0]?.startIndex ?? 0;
+        const end = endIndex ?? elements[elements.length - 1]?.endIndex ?? start;
         return new DefArrayNode(
             elements,
             this.getDebugId(),
-            startIndex,
-            endIndex,
+            start,
+            end,
         );
     }
 
@@ -114,9 +119,8 @@ export class YNodeFactory {
     }
 
     getIdentifierNode(name: YToken): ExpIdentifierNode {
-        const name_str = name.lexeme;
         return new ExpIdentifierNode(
-            name_str,
+            name.lexeme,
             this.getDebugId(),
             name.start,
             name.end,
@@ -145,8 +149,8 @@ export class YNodeFactory {
         return new StmtContinueNode(this.getDebugId(), token.start, token.end);
     }
 
-    getReturnStatement(token: YToken): StmtReturnNode {
-        return new StmtReturnNode(this.getDebugId(), token.start, token.end);
+    getReturnStatement(token: YToken, value: YExpression | null = null, endIndex: number = token.end): StmtReturnNode {
+        return new StmtReturnNode(value, this.getDebugId(), token.start, endIndex);
     }
 
     getDeclarationStatement(
@@ -155,6 +159,7 @@ export class YNodeFactory {
         types: Set<YValueType> | null,
         startIndex: number,
         endIndex: number,
+        isConst: boolean = false,
     ): StmtDeclarationNode {
         return new StmtDeclarationNode(
             identifier_name,
@@ -163,6 +168,7 @@ export class YNodeFactory {
             this.getDebugId(),
             startIndex,
             endIndex,
+            isConst,
         );
     }
 
@@ -178,9 +184,11 @@ export class YNodeFactory {
             rvalue.endIndex,
         );
     }
+
     getAssignmentStatement(
         lvalue: YExpression,
         rvalue: YExpression,
+        operator: YTokenType = YTokenType.ASSIGN,
     ): StmtAssignNode {
         return new StmtAssignNode(
             lvalue,
@@ -188,17 +196,21 @@ export class YNodeFactory {
             this.getDebugId(),
             lvalue.startIndex,
             rvalue.endIndex,
+            operator,
         );
     }
+
     getFunctionDefinition(
         identifier_name: string,
-        params: YNode[],
+        params: string[],
+        body: ExpBlockNode,
         startIndex: number,
         endIndex: number,
     ): DefFunctionNode {
         return new DefFunctionNode(
             identifier_name,
             params,
+            body,
             this.getDebugId(),
             startIndex,
             endIndex,
@@ -206,16 +218,35 @@ export class YNodeFactory {
     }
 
     getForStatement(
-        statement_1: YNode,
-        statement_2: YNode,
-        statement_3: YNode,
+        init: YStatement | null,
+        condition: YExpression | null,
+        update: YStatement | null,
+        body: YStatement,
         startIndex: number,
         endIndex: number,
     ): StmtForNode {
         return new StmtForNode(
-            statement_1,
-            statement_2,
-            statement_3,
+            init,
+            condition,
+            update,
+            body,
+            this.getDebugId(),
+            startIndex,
+            endIndex,
+        );
+    }
+
+    getForInStatement(
+        variable: string,
+        iterable: YExpression,
+        body: YStatement,
+        startIndex: number,
+        endIndex: number,
+    ): StmtForInNode {
+        return new StmtForInNode(
+            variable,
+            iterable,
+            body,
             this.getDebugId(),
             startIndex,
             endIndex,
@@ -223,12 +254,14 @@ export class YNodeFactory {
     }
 
     getWhileStatement(
-        expression_inside: YNode,
+        condition: YExpression,
+        body: YStatement,
         startIndex: number,
         endIndex: number,
     ): StmtWhileNode {
         return new StmtWhileNode(
-            expression_inside,
+            condition,
+            body,
             this.getDebugId(),
             startIndex,
             endIndex,
@@ -236,12 +269,18 @@ export class YNodeFactory {
     }
 
     getIfStatement(
-        expression_inside: YNode,
+        condition: YExpression,
+        consequent: YStatement,
+        elseIfs: StmtElseIfNode[],
+        alternate: StmtElseNode | null,
         startIndex: number,
         endIndex: number,
     ): StmtIfNode {
         return new StmtIfNode(
-            expression_inside,
+            condition,
+            consequent,
+            elseIfs,
+            alternate,
             this.getDebugId(),
             startIndex,
             endIndex,
@@ -249,20 +288,22 @@ export class YNodeFactory {
     }
 
     getElseIfStatement(
-        expression_inside: YNode,
+        condition: YExpression,
+        consequent: YStatement,
         startIndex: number,
         endIndex: number,
     ): StmtElseIfNode {
         return new StmtElseIfNode(
-            expression_inside,
+            condition,
+            consequent,
             this.getDebugId(),
             startIndex,
             endIndex,
         );
     }
 
-    getElseStatement(startIndex: number, endIndex: number): StmtElseNode {
-        return new StmtElseNode(this.getDebugId(), startIndex, endIndex);
+    getElseStatement(body: YStatement, startIndex: number, endIndex: number): StmtElseNode {
+        return new StmtElseNode(body, this.getDebugId(), startIndex, endIndex);
     }
 
     getThenStatement(startIndex: number, endIndex: number): StmtThenNode {
@@ -270,12 +311,14 @@ export class YNodeFactory {
     }
 
     getSwitchStatement(
-        expression_inside: YNode,
+        discriminant: YExpression,
+        cases: StmtCaseNode[],
         startIndex: number,
         endIndex: number,
     ): StmtSwitchNode {
         return new StmtSwitchNode(
-            expression_inside,
+            discriminant,
+            cases,
             this.getDebugId(),
             startIndex,
             endIndex,
@@ -283,15 +326,42 @@ export class YNodeFactory {
     }
 
     getSwitchCaseStatement(
-        expression_inside: YNode,
+        test: YExpression | null,
+        consequent: YStatement[],
         startIndex: number,
         endIndex: number,
     ): StmtCaseNode {
         return new StmtCaseNode(
-            expression_inside,
+            test,
+            consequent,
             this.getDebugId(),
             startIndex,
             endIndex,
+        );
+    }
+
+    getImportStatement(
+        kind: "module" | "from",
+        relativeDepth: number,
+        modulePath: string,
+        moduleAlias: string | null,
+        specifiers: ImportSpecifier[],
+        startIndex: number,
+        endIndex: number,
+        moduleStartIndex: number = startIndex,
+        moduleEndIndex: number = endIndex,
+    ): StmtImportNode {
+        return new StmtImportNode(
+            kind,
+            relativeDepth,
+            modulePath,
+            moduleAlias,
+            specifiers,
+            this.getDebugId(),
+            startIndex,
+            endIndex,
+            moduleStartIndex,
+            moduleEndIndex,
         );
     }
 
@@ -310,7 +380,7 @@ export class YNodeFactory {
 
     getPostfixOperation(
         operatorToken: YToken,
-        operandNode: YNode,
+        operandNode: YExpression,
     ): OpPostfixNode {
         return new OpPostfixNode(
             operatorToken,
@@ -321,11 +391,11 @@ export class YNodeFactory {
         );
     }
 
-    private getDebugId() {
-        return ++this.node_index;
-    }
-
     getStatementExpression(exp: YExpression): StmtExpressionNode {
         return new StmtExpressionNode(exp, this.getDebugId(), exp.startIndex, exp.endIndex);
+    }
+
+    private getDebugId() {
+        return ++this.node_index;
     }
 }

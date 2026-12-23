@@ -1,7 +1,8 @@
+import { YaslCompiler } from "./compiler/Compiler";
 import { YLexer, type LexerError } from "./parser/YLexer";
 import { YParser } from "./parser/YParser";
 import type { YTracer } from "./tracer/YTracers";
-import { TracerVisitor } from "./visitors/TracerVisitor";
+import { YaslVM, type VMSnapshot } from "./vm/YaslVM";
 import type { YStdIO } from "./visitors/YStdIO";
 import { YTokenType } from "./YToken";
 
@@ -18,14 +19,23 @@ export interface YaslDiagnostic {
     severity: "error" | "warning";
 }
 
+export interface YaslRunOptions {
+    maxSteps?: number;
+}
+
 export interface YaslRunResult {
     traces: YTracer[];
     logs: YaslRunLog[];
     diagnostics: YaslDiagnostic[];
     hasErrors: boolean;
+    vmSnapshot?: VMSnapshot;
 }
 
-export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRunResult {
+export function compileAndRunYasl(
+    code: string,
+    stdIO?: Partial<YStdIO>,
+    options?: YaslRunOptions,
+): YaslRunResult {
     const logs: YaslRunLog[] = [];
     const diagnostics: YaslDiagnostic[] = [];
     if (code.trim() === "") {
@@ -66,6 +76,7 @@ export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRu
 
     const lineMap = lexer.getLineMap();
     const parser = new YParser(tokens, lineMap);
+    const program = parser.getProgram();
     const parsingErrors = parser.getErrors();
     for (const error of parsingErrors) {
         const endCol = error.end_line === error.start_line && error.end_col > error.start_col
@@ -96,20 +107,34 @@ export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRu
         read: () => stdIO?.read?.() ?? "",
     };
 
-    const traces: YTracer[] = [];
-    const visitor = new TracerVisitor(lineMap, io);
-    visitor.addTraceListener(trace => traces.push(trace));
-
-    let hasRuntimeError = false;
+    const compiler = new YaslCompiler(lineMap);
+    let compiled;
     try {
-        for (const statement of parser.getProgram().getStatements()) {
-            statement.accept(visitor);
-        }
+        compiled = compiler.compile(program);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        diagnostics.push({
+            line: 0,
+            column: 0,
+            endColumn: 1,
+            message,
+            severity: "error",
+        });
+        logs.push({ text: message, level: "error" });
+        return { traces: [], logs, diagnostics, hasErrors: true };
+    }
+
+    const vm = new YaslVM(compiled, { stdIO: io, maxSteps: options?.maxSteps });
+    let hasRuntimeError = false;
+    let vmSnapshot: VMSnapshot | undefined;
+
+    try {
+        vmSnapshot = vm.run();
     } catch (error) {
         hasRuntimeError = true;
+        vmSnapshot = vm.snapshot();
         const message = error instanceof Error ? error.message : String(error);
-        const lineMatch = /line\s+(\d+)/i.exec(message);
-        const lineIdx = lineMatch ? Math.max(0, Number(lineMatch[1]) - 1) : 0;
+        const lineIdx = Math.max(0, vm.getCurrentLine());
         diagnostics.push({
             line: lineIdx,
             column: 0,
@@ -124,9 +149,10 @@ export function compileAndRunYasl(code: string, stdIO?: Partial<YStdIO>): YaslRu
     }
 
     return {
-        traces,
+        traces: vm.getTracers().traces,
         logs,
         diagnostics,
         hasErrors: hasRuntimeError,
+        vmSnapshot,
     };
 }

@@ -133,4 +133,35 @@ describe('YLexer', () => {
         expect(errToken).toBeDefined();
         expect(errToken?.literal).toMatchObject({ line: 1, column: 1, source: '@' });
     });
+
+    it('scans const, import, from, as, ternary, logical symbols, and block comments', () => {
+        const tokens = new YLexer('const a = 1 /* block\ncomment */ import x from y as z a ? b : c && d || e').getTokens();
+        expect(tokens.map(t => t.type)).toEqual([
+            YTokenType.CONST,
+            YTokenType.IDENTIFIER,
+            YTokenType.ASSIGN,
+            YTokenType.NUMBER,
+            YTokenType.COMMENT,
+            YTokenType.IMPORT,
+            YTokenType.IDENTIFIER,
+            YTokenType.FROM,
+            YTokenType.IDENTIFIER,
+            YTokenType.AS,
+            YTokenType.IDENTIFIER,
+            YTokenType.IDENTIFIER,
+            YTokenType.QUESTION,
+            YTokenType.IDENTIFIER,
+            YTokenType.COLON,
+            YTokenType.IDENTIFIER,
+            YTokenType.AND,
+            YTokenType.IDENTIFIER,
+            YTokenType.OR,
+            YTokenType.IDENTIFIER,
+        ]);
+    });
+
+    it('reports unterminated block comments as error tokens', () => {
+        const tokens = new YLexer('/* never closed').getTokens();
+        expect(tokens[0]?.type).toBe(YTokenType.ERROR);
+    });
 });

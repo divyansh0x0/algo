@@ -437,38 +437,38 @@ Ask the user how to structure the Settings feature first because it sits outside
 Move from tree-walking AST execution to clean instructions and a steppable VM, as planned in `devlog.md`.
 
 ### Full Parser and Runtime Language Support
-- [ ] Keep `app/lib/core/yasl/language.md` matched to real parser rules as each feature ships.
-- [ ] Parse and execute block statements `{ ... }` with real lexical scopes (`YEnvironment.parent`).
-- [ ] Parse and execute `if`, `else if`, `else`.
-- [ ] Parse and execute `while` loops, `for` loops, `break`, and `continue`.
-- [ ] Parse and execute `switch`, `case`, and `default`.
-- [ ] Parse and execute function definitions (`fn`), parameters, recursion, `return`, and local scope frames.
-- [ ] Parse and execute unary ops (`-`, `!`, `~`, `not`), ternary (`? :`), comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), logical ops with short-circuiting (`and`, `or`), and `**` power.
-- [ ] Parse and execute compound assignments (`+=`, `-=`, `*=`, `/=`, `%=`, `**=`) and postfix `++` and `--`.
-- [ ] Parse and execute array read and write indexing (`arr[i]`, `arr[i] = val`) with array read and write traces.
-- [ ] Add `const` bindings (cannot reassign after creation).
-- [ ] Expand array native methods: `push`, `pop`, `insert`, `remove`, `slice`, `reverse`, `clear`, `indexOf`, `length`, `swap`.
+- [x] Keep `app/lib/core/yasl/language.md` matched to real parser rules as each feature ships.
+- [x] Parse and execute block statements `{ ... }` with real lexical scopes (`YEnvironment.parent`).
+- [x] Parse and execute `if`, `else if`, `else`.
+- [x] Parse and execute `while` loops, `for` loops, `break`, and `continue`.
+- [x] Parse and execute `switch`, `case`, and `default`.
+- [x] Parse and execute function definitions (`fn`), parameters, recursion, `return`, and local scope frames.
+- [x] Parse and execute unary ops (`-`, `!`, `~`, `not`), ternary (`? :`), comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), logical ops with short-circuiting (`and`, `or`), and `**` power.
+- [x] Parse and execute compound assignments (`+=`, `-=`, `*=`, `/=`, `%=`, `**=`) and postfix `++` and `--`.
+- [x] Parse and execute array read and write indexing (`arr[i]`, `arr[i] = val`) with array read and write traces.
+- [x] Add `const` bindings (cannot reassign after creation).
+- [x] Expand array native methods: `push`, `pop`, `insert`, `remove`, `slice`, `reverse`, `clear`, `indexOf`, `length`, `swap`.
 - [ ] Add data structure types and minimal ECS visuals one by one: `Stack`, `Queue`, `Set`, `Map`, `LinkedList`, `Tree`, `Graph`.
-- [ ] Add `print`, `println`, `range`, `floor`, `ceil`, `abs`, `min`, `max`, `random`, and simple input support via `YStdIO`.
-- [ ] Add built-in starter algorithm examples (Bubble Sort, Selection Sort, Insertion Sort, Binary Search, Quick Sort, Merge Sort, BFS, DFS).
+- [x] Add `print`, `println`, `range`, `floor`, `ceil`, `abs`, `min`, `max`, `random`, and simple input support via `YStdIO`.
+- [x] Add built-in starter algorithm examples (Bubble Sort, Selection Sort, Insertion Sort, Binary Search, Quick Sort, Merge Sort, BFS, DFS).
 
 ### IR, Bytecode, and Steppable VM
-- [ ] Define small instruction objects (JS objects like `LOAD_CONST`, `LOAD_VAR`, `STORE_VAR`, `ADD`, `CMP`, `JUMP`, `JUMP_IF_FALSE`, `CALL`, `RET`, `ARRAY_GET`, `ARRAY_SET`, `ARRAY_SWAP`, `PRINT`, `HALT`).
-- [ ] Build a VM state object with registers (instruction pointer, stack pointer, flags), operand stack, call stack, heap, and scope frames.
-- [ ] Compile AST to bytecode instructions in a new `compiler/` module inside `app/lib/core/yasl/`.
-- [ ] Attach source map entries linking each instruction back to source line and column.
-- [ ] Record compact undo deltas per instruction so stepping backward restores exact state without re-running from scratch.
-- [ ] Emit visualization events from the VM so playback, variable watch panel, and call-stack panel read directly from VM snapshots.
+- [x] Define small instruction objects (JS objects like `LOAD_CONST`, `LOAD_VAR`, `STORE_VAR`, `ADD`, `CMP`, `JUMP`, `JUMP_IF_FALSE`, `CALL`, `RET`, `ARRAY_GET`, `ARRAY_SET`, `ARRAY_SWAP`, `PRINT`, `HALT`).
+- [x] Build a VM state object with registers (instruction pointer, stack pointer, flags), operand stack, call stack, heap, and scope frames.
+- [x] Compile AST to bytecode instructions in a new `compiler/` module inside `app/lib/core/yasl/`.
+- [x] Attach source map entries linking each instruction back to source line and column.
+- [x] Record compact undo deltas per instruction so stepping backward restores exact state without re-running from scratch.
+- [x] Emit visualization events from the VM so playback, variable watch panel, and call-stack panel read directly from VM snapshots.
 - [ ] Run the VM inside a Web Worker with a configurable max-step guard and Cancel button so infinite loops never freeze the tab.
 - [ ] Add a minimal Variables and Call Stack view (hidden behind a toggle so the default screen stays calm and uncluttered).
 - [ ] Keep `TracerVisitor` only until the VM passes all YASL tests, then retire the duplicate execution path.
 
 ### Module Import Hooks
-- [ ] Add Python-like module tokens and keywords (`import`, `from`, `as`) in `app/lib/core/yasl/YToken.ts`.
-- [ ] Add `StmtImportNode` in `app/lib/core/yasl/YAst.ts` and `app/lib/core/yasl/YNode.ts` covering `import helpers`, `from helpers import swap`, `from helpers import swap as s`, and relative dots (`.`, `..`).
-- [ ] Parse top-level imports in `app/lib/core/yasl/parser/YParser.ts` with full source spans for diagnostics and future go-to-definition.
-- [ ] Add `app/lib/core/yasl/modules/ModuleResolver.ts` defining pure `ModuleSource` and `ModuleResolver` contracts, cycle detection with the full import chain, and topological module ordering for the compiler and VM.
-- [ ] Add `list()` on `YNativeMethodRegistry` so IDE suggestions and checks read live registered names from `YArrayNativeMethods` instead of hardcoded lists.
+- [x] Add Python-like module tokens and keywords (`import`, `from`, `as`) in `app/lib/core/yasl/YToken.ts`.
+- [x] Add `StmtImportNode` in `app/lib/core/yasl/YAst.ts` and `app/lib/core/yasl/YNode.ts` covering `import helpers`, `from helpers import swap`, `from helpers import swap as s`, and relative dots (`.`, `..`).
+- [x] Parse top-level imports in `app/lib/core/yasl/parser/YParser.ts` with full source spans for diagnostics and future go-to-definition.
+- [x] Add `app/lib/core/yasl/modules/ModuleResolver.ts` defining pure `ModuleSource` and `ModuleResolver` contracts, cycle detection with the full import chain, and topological module ordering for the compiler and VM.
+- [x] Add `list()` on `YNativeMethodRegistry` so IDE suggestions and checks read live registered names from `YArrayNativeMethods` instead of hardcoded lists.
 
 ---
 

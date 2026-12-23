@@ -69,11 +69,26 @@ export class YLexer {
             case "}":
             case ".":
             case ",":
-            case "&":
-            case "|":
+            case "?":
             case "^":
             case "~":
                 this.addToken(c as YTokenType);
+                break;
+            case "&":
+                if (this.peek() === "&") {
+                    this.consume();
+                    this.addToken(YTokenType.AND);
+                } else {
+                    this.addToken(YTokenType.BIT_AND);
+                }
+                break;
+            case "|":
+                if (this.peek() === "|") {
+                    this.consume();
+                    this.addToken(YTokenType.OR);
+                } else {
+                    this.addToken(YTokenType.BIT_OR);
+                }
                 break;
             case ":":
                 if (this.peek() === "=") {
@@ -180,6 +195,10 @@ export class YLexer {
                             }
                         }
                         this.addToken(YTokenType.COMMENT);
+                        break;
+                    case "*":
+                        this.consume();
+                        this.consumeBlockComment();
                         break;
                     case "=":
                         this.consume();
@@ -340,6 +359,30 @@ export class YLexer {
         } else {
             this.addToken(YTokenType.NUMBER, value);
         }
+    }
+
+    private consumeBlockComment(): void {
+        let closed = false;
+        while (!this.isEOF()) {
+            const c = this.consume();
+            if (c === "\r") {
+                if (this.peek() === "\n") {
+                    this.consume();
+                }
+                this.lineMap.push(this.curr_read_index);
+            } else if (c === "\n") {
+                this.lineMap.push(this.curr_read_index);
+            } else if (c === "*" && this.peek() === "/") {
+                this.consume();
+                closed = true;
+                break;
+            }
+        }
+        if (!closed) {
+            this.reportError("Unterminated block comment");
+            return;
+        }
+        this.addToken(YTokenType.COMMENT);
     }
 
     private consume_string(start_symbol: "\"" | "'"): void {

@@ -1,6 +1,5 @@
 import { type YExpression, type YLValue, YNodeType } from "./YAst";
-import type { ExpIdentifierNode,ExpCallNode, ExpPropertyAccessNode, OpIndexingNode, YNode } from "./YNode";
-
+import type { ExpCallNode, ExpIdentifierNode, ExpPropertyAccessNode, OpIndexingNode, YNode } from "./YNode";
 
 export const YTypeChecker = {
     isIdentifier(node?: YNode | null): node is ExpIdentifierNode {
@@ -30,19 +29,22 @@ export const YTypeChecker = {
             case YNodeType.EXP_LITERAL:
             case YNodeType.EXP_PROPERTY_ACCESS:
             case YNodeType.EXP_IDENTIFIER:
+            case YNodeType.EXP_CALL:
             case YNodeType.OP_INDEXING:
+            case YNodeType.OP_POSTFIX:
             case YNodeType.OP_TERNARY:
+            case YNodeType.DEF_ARRAY:
                 return true;
             default:
                 return false;
         }
-
     },
 
     isIndexingOperator(node: YNode): node is OpIndexingNode {
         return node.type === YNodeType.OP_INDEXING;
     },
-    isFunctionCall(node: YNode | undefined): node is ExpCallNode  {
+
+    isFunctionCall(node: YNode | undefined): node is ExpCallNode {
         return node !== undefined && node.type === YNodeType.EXP_CALL;
-    }
+    },
 };

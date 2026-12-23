@@ -1,7 +1,14 @@
 import type { YNativeValueWrapper } from "./natives/YNativeValueWrapper";
 import type { Visitor } from "./visitors/Visitor";
 import { type YExpression, YNodeType, type YStatement, type YValueType } from "./YAst";
-import type { YToken, YTokenBinaryOp, YTokenUnaryOp } from "./YToken";
+import { type YToken, type YTokenBinaryOp, YTokenType, type YTokenUnaryOp } from "./YToken";
+
+export interface ImportSpecifier {
+    imported: string;
+    local: string;
+    startIndex: number;
+    endIndex: number;
+}
 
 export abstract class YNode {
     constructor(
@@ -18,7 +25,7 @@ export abstract class YNode {
 export class OpPostfixNode extends YNode {
     constructor(
         public operator: YToken,
-        public identifier: YNode,
+        public identifier: YExpression,
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -39,13 +46,7 @@ export class ExpPropertyAccessNode extends YNode {
         startIndex: number,
         endIndex: number,
     ) {
-        super(
-            YNodeType.EXP_PROPERTY_ACCESS,
-
-            debugId,
-            startIndex,
-            endIndex,
-        );
+        super(YNodeType.EXP_PROPERTY_ACCESS, debugId, startIndex, endIndex);
     }
 
     accept<T>(visitor: Visitor<T>): T {
@@ -87,7 +88,12 @@ export class ExpUnaryNode extends YNode {
 }
 
 export class ExpBlockNode extends YNode {
-    constructor(public statements:YStatement[], debugId: number, startIndex: number, endIndex: number) {
+    constructor(
+        public statements: YStatement[],
+        debugId: number,
+        startIndex: number,
+        endIndex: number,
+    ) {
         super(YNodeType.STMT_BLOCK, debugId, startIndex, endIndex);
     }
 
@@ -98,9 +104,9 @@ export class ExpBlockNode extends YNode {
 
 export class ExpTernaryNode extends YNode {
     constructor(
-        public condition: YNode,
-        public true_statement: YNode,
-        public false_statement: YNode,
+        public condition: YExpression,
+        public true_statement: YExpression,
+        public false_statement: YExpression,
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -211,7 +217,12 @@ export class StmtContinueNode extends YNode {
 }
 
 export class StmtReturnNode extends YNode {
-    constructor(debugId: number, startIndex: number, endIndex: number) {
+    constructor(
+        public value: YExpression | null,
+        debugId: number,
+        startIndex: number,
+        endIndex: number,
+    ) {
         super(YNodeType.STMT_RETURN, debugId, startIndex, endIndex);
     }
 
@@ -228,20 +239,16 @@ export class StmtDeclarationNode extends YNode {
         debugId: number,
         startIndex: number,
         endIndex: number,
+        public isConst: boolean = false,
     ) {
-        super(
-            YNodeType.STMT_DECLARATION,
-
-            debugId,
-            startIndex,
-            endIndex,
-        );
+        super(YNodeType.STMT_DECLARATION, debugId, startIndex, endIndex);
     }
 
     accept<T>(visitor: Visitor<T>): T {
         return visitor.visitStmtDeclaration(this);
     }
 }
+
 export class StmtExpressionNode extends YNode {
     constructor(
         public exp: YExpression,
@@ -249,19 +256,14 @@ export class StmtExpressionNode extends YNode {
         startIndex: number,
         endIndex: number,
     ) {
-        super(
-            YNodeType.STMT_EXPRESSION,
-
-            debugId,
-            startIndex,
-            endIndex,
-        );
+        super(YNodeType.STMT_EXPRESSION, debugId, startIndex, endIndex);
     }
 
     accept<T>(visitor: Visitor<T>): T {
         return visitor.visitStmtExpression(this);
     }
 }
+
 export class ExpAssignNode extends YNode {
     constructor(
         public lvalue: YExpression,
@@ -277,6 +279,7 @@ export class ExpAssignNode extends YNode {
         return visitor.visitExpAssign(this);
     }
 }
+
 export class StmtAssignNode extends YNode {
     constructor(
         public lvalue: YExpression,
@@ -284,6 +287,7 @@ export class StmtAssignNode extends YNode {
         debugId: number,
         startIndex: number,
         endIndex: number,
+        public operator: YTokenType = YTokenType.ASSIGN,
     ) {
         super(YNodeType.STMT_ASSIGN, debugId, startIndex, endIndex);
     }
@@ -292,10 +296,12 @@ export class StmtAssignNode extends YNode {
         return visitor.visitStmtAssign(this);
     }
 }
+
 export class DefFunctionNode extends YNode {
     constructor(
         public identifier_name: string,
-        public params: YNode[],
+        public params: string[],
+        public body: ExpBlockNode,
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -310,9 +316,10 @@ export class DefFunctionNode extends YNode {
 
 export class StmtForNode extends YNode {
     constructor(
-        public statement_1: YNode,
-        public statement_2: YNode,
-        public statement_3: YNode,
+        public init: YStatement | null,
+        public condition: YExpression | null,
+        public update: YStatement | null,
+        public body: YStatement,
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -325,9 +332,27 @@ export class StmtForNode extends YNode {
     }
 }
 
+export class StmtForInNode extends YNode {
+    constructor(
+        public variable: string,
+        public iterable: YExpression,
+        public body: YStatement,
+        debugId: number,
+        startIndex: number,
+        endIndex: number,
+    ) {
+        super(YNodeType.STMT_FOR_IN, debugId, startIndex, endIndex);
+    }
+
+    accept<T>(visitor: Visitor<T>): T {
+        return visitor.visitStmtForIn(this);
+    }
+}
+
 export class StmtWhileNode extends YNode {
     constructor(
-        public expression_inside: YNode,
+        public condition: YExpression,
+        public body: YStatement,
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -342,7 +367,10 @@ export class StmtWhileNode extends YNode {
 
 export class StmtIfNode extends YNode {
     constructor(
-        public expression_inside: YNode,
+        public condition: YExpression,
+        public consequent: YStatement,
+        public elseIfs: StmtElseIfNode[],
+        public alternate: StmtElseNode | null,
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -357,7 +385,8 @@ export class StmtIfNode extends YNode {
 
 export class StmtElseIfNode extends YNode {
     constructor(
-        public expression_inside: YNode,
+        public condition: YExpression,
+        public consequent: YStatement,
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -371,7 +400,12 @@ export class StmtElseIfNode extends YNode {
 }
 
 export class StmtElseNode extends YNode {
-    constructor(debugId: number, startIndex: number, endIndex: number) {
+    constructor(
+        public body: YStatement,
+        debugId: number,
+        startIndex: number,
+        endIndex: number,
+    ) {
         super(YNodeType.STMT_ELSE, debugId, startIndex, endIndex);
     }
 
@@ -392,7 +426,8 @@ export class StmtThenNode extends YNode {
 
 export class StmtSwitchNode extends YNode {
     constructor(
-        public expression_inside: YNode,
+        public discriminant: YExpression,
+        public cases: StmtCaseNode[],
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -407,7 +442,8 @@ export class StmtSwitchNode extends YNode {
 
 export class StmtCaseNode extends YNode {
     constructor(
-        public expression_inside: YNode,
+        public test: YExpression | null,
+        public consequent: YStatement[],
         debugId: number,
         startIndex: number,
         endIndex: number,
@@ -417,5 +453,26 @@ export class StmtCaseNode extends YNode {
 
     accept<T>(visitor: Visitor<T>): T {
         return visitor.visitStmtCase(this);
+    }
+}
+
+export class StmtImportNode extends YNode {
+    constructor(
+        public kind: "module" | "from",
+        public relativeDepth: number,
+        public modulePath: string,
+        public moduleAlias: string | null,
+        public specifiers: ImportSpecifier[],
+        debugId: number,
+        startIndex: number,
+        endIndex: number,
+        public moduleStartIndex: number = startIndex,
+        public moduleEndIndex: number = endIndex,
+    ) {
+        super(YNodeType.STMT_IMPORT, debugId, startIndex, endIndex);
+    }
+
+    accept<T>(visitor: Visitor<T>): T {
+        return visitor.visitStmtImport(this);
     }
 }

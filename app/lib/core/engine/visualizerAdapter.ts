@@ -3,6 +3,7 @@ import {
     TracerType,
     type YTracer,
     type YTracerArraySwap,
+    type YTracerArrayWrite,
     type YTracerDeclareVariable,
 } from "../yasl/tracer/YTracers";
 import type { ArrayHighlightState, VisualArraySnapshot, VisualValueType } from "./visualizer";
@@ -88,6 +89,22 @@ export function traceToVisualCommand(trace: YTracer): VisualCommand {
                 index2: swap.index2,
             };
         }
+        case TracerType.ARRAY_WRITE: {
+            const write = trace as YTracerArrayWrite;
+            if (typeof write.array_name !== "string" || !write.value || !write.value.isArray()) {
+                return { kind: "none" };
+            }
+            const values = write.value.value.getArray().map(resolveNativeWrapper);
+            const activeIndices = write.index !== undefined && Number.isInteger(write.index) && write.index >= 0
+                ? [write.index]
+                : [];
+            return {
+                kind: "addArray",
+                name: write.array_name,
+                values,
+                activeIndices,
+            };
+        }
         default:
             return { kind: "none" };
     }
@@ -151,7 +168,7 @@ export function buildVisualSnapshots(traces: YTracer[]): VisualSceneSnapshot[] {
             current.set(rawCommand.name, {
                 name: rawCommand.name,
                 values: rawCommand.values.map(cloneVisualValue),
-                activeIndices: [],
+                activeIndices: rawCommand.activeIndices ? [...rawCommand.activeIndices] : [],
             });
         } else if (rawCommand.kind === "swapArray") {
             const target = current.get(rawCommand.name);

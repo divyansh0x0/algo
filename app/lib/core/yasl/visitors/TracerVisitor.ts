@@ -36,8 +36,10 @@ import type {
     StmtElseIfNode,
     StmtElseNode,
     StmtExpressionNode,
+    StmtForInNode,
     StmtForNode,
     StmtIfNode,
+    StmtImportNode,
     StmtReturnNode,
     StmtSwitchNode,
     StmtThenNode,
@@ -368,7 +370,15 @@ export class TracerVisitor implements Visitor<YRuntimeValue> {
         return YNull;
     }
 
+    visitStmtForIn(_node: StmtForInNode): YRuntimeValue {
+        return YNull;
+    }
+
     visitStmtIf(_node: StmtIfNode): YRuntimeValue {
+        return YNull;
+    }
+
+    visitStmtImport(_node: StmtImportNode): YRuntimeValue {
         return YNull;
     }
 

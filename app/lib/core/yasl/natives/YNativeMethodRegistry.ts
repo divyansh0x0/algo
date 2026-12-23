@@ -23,4 +23,8 @@ export class YNativeMethodRegistry<T> {
     has(name: string): boolean {
         return this.methods.has(name);
     }
+
+    list(): string[] {
+        return Array.from(this.methods.keys());
+    }
 }

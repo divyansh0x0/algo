@@ -1,91 +1,103 @@
-# YASL (Yet another scripting langugae)
+# YASL (Yet Another Scripting Language)
 
-## Grammar (format is PEG)
+Plain reference for the real YASL syntax supported by the lexer, parser, compiler, and VM.
 
-```peg
-Program                         <- StatementList
-StatementList                   <- (Statement EOL?)*
-EOL                             <- ";" | [\n\r]+
-Statement                       <- FunctionDeclarationStmt | ExpressionStmt | ConditionStmt | IterationStmt | ClassDeclarationStmt | DeclarationStmt | ExpressionStmt | BlockStmt
-ExpressionStmt                  <- Expression
+## Statements
 
-FunctionDeclarationStmt         <- "fn" Identifier "(" ParameterList? ")" (":" Type)? BlockStmt
-ParameterList                   <- Paramater ("," Parameter)*
-Parameter                       <- Identifier (":" Type)?
-DeclarationStmt                 <- "let" Identifier (":" Type)? "=" Assignable
-AssignmentStmt                  <- Identifier (":" Type)? "=" Assignable
-Type                            <- Identifier
-Assignable                      <- Call | Expression
-Call                            <- FunctionCall | ObjectCreationCall
-FunctionCall                    <- Identifier "(" ArgumentList? ")"
-ObjectCreationCall              <- "new" Identifier "(" ArgumentList? ")"
-ArgumentList                    <- Identifier ("," Identifier)*
+```text
+Program          <- Statement*
+Statement        <- ImportStmt
+                  | DeclarationStmt
+                  | FunctionStmt
+                  | BlockStmt
+                  | IfStmt
+                  | WhileStmt
+                  | ForStmt
+                  | ForInStmt
+                  | SwitchStmt
+                  | ReturnStmt
+                  | BreakStmt
+                  | ContinueStmt
+                  | AssignStmt
+                  | ExpressionStmt
 
-Identifier                      <- [a-zA-Z_][a-zA-Z0-9_]*
-LValue                          <- PropertyAccess | Identifier
-PropertyAccess                  <- Identifier "." Identifier ("." Identifier)*
-
-ExpressionStmt                  <- Expression EOL
-Expression                      <- InlineCondition
-InlineCondition                 <- BooleanOr ("?" Expression ":" Expression)?
-BooleanOr                       <- BooleanAnd ("or" BooleanAnd)*
-BooleanAnd                      <- Equality ("and" Equality)*
-Equality                        <- Relational (("==" | "!=") Relational)*
-Relational                      <- Additive (("<" | "<=" | ">" | ">=") Additive)*
-Additive                        <- Shift (("+" | "-") Shift)*
-Shift                           <- Bitwise (("<<" | ">>" | "<<<") Bitwise)*
-Bitwise                         <- Term (("&" | "|" | "^" | "~") Term)*
-Term                            <- Factor (("*" | "/" | "%") Factor)*
-Factor                          <- Prefix ("**" Prefix)*
-Prefix                          <- ("-" | "~" | "!")? Postfix
-Postfix                         <- Primary ("++" | "--")?
-Primary                         <- Number | LValue | "(" Expression ")" | AssignableExp | Call | InlineCondition
-
-AssignableExp                   <- "(" LValue (":" Type)? ":=" Expression ")"
-DeclarationExp                  <- "(" DeclarationStmt ")"
-
-ConditionStmt                   <- "if" "(" Expression ")" Statement
-                                    ("else" "if" "(" Expression ")" Statement)*
-                                    ("else" Statement)?
-
-IterationStmt                   <- ("while" "(" Expression ")" Statement ) |
-                                   ("for" "(" Expression ";" Expression ";" Expression ")" Statement)
-
-BlockExp                       <- "{" StatementList? "}"
-
-ClassDeclarationStmt            <- "class" Identifier "{" ClassStatement*  "}" ("implements" Identifier)?
-ClassStatement                  <-  FieldDeclarationStmt | ConstructorStmt  | MethodDeclarationStmt
-FieldDeclarationStmt            <- fieldModifier? DeclarationStmt ";"
-ConstructorStmt                 <- visibilityModifier? "(" ParameterList? ")" BlockStmt
-MethodDeclarationStmt           <- visibilityModifier? FunctionDeclarationStmt
-visibilityModifier              <- "self" | "pub" | "static"
-fieldModifier                   <- "readonly"
-
-
-NumberLiteral       <- [0-9]+(.[0-9]+)?
-StringLiteral       <- ("\"" [^"]* "\"") | ("'" [^']* "'")
+ImportStmt       <- "import" ModulePath ("as" Identifier)?
+                  | "from" RelativeDots? ModulePath? "import" ImportSpec ("," ImportSpec)*
+DeclarationStmt  <- ("let" | "const") Identifier (":" Type)? ("=" Expression)?
+FunctionStmt     <- "fn" Identifier "(" ParamList? ")" (":" Type)? BlockStmt
+BlockStmt        <- "{" Statement* "}"
+IfStmt           <- "if" Condition Statement ("else" "if" Condition Statement)* ("else" Statement)?
+WhileStmt        <- "while" Condition Statement
+ForStmt          <- "for" "(" Init? ";" Expression? ";" Update? ")" Statement
+ForInStmt        <- "for" "("? Identifier "in" Expression ")"? Statement
+SwitchStmt       <- "switch" Condition "{" CaseClause* "}"
+CaseClause       <- ("case" Expression ":" Statement*) | ("default" ":" Statement*)
+ReturnStmt       <- "return" Expression?
+BreakStmt        <- "break"
+ContinueStmt     <- "continue"
+AssignStmt       <- LValue ("=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=") Expression
 ```
 
-### Expressions:
+`const` bindings must have an initializer and cannot be reassigned.
 
-- For assignment in expression the assignment must be wrapped in parentheses. Meaning
-  `while (x = getInput()) return true` is invalid and should be `if( (x = getInput()) ) return true`.
-  This is to make assignment expressions explicit.
--
+Statements end on newlines and semicolons.
+
+## Comments
+
+- Line comments start with `//` and run to the end of the line.
+- Block comments start with `/*` and end with `*/`.
+
+## Expressions
+
+```text
+LValue           <- Identifier | IndexExpr | PropertyAccess
+Primary          <- Number | String | "true" | "false" | "null" | Identifier
+                  | "(" Expression ")" | ArrayLiteral
+ArrayLiteral     <- "[" (Expression ("," Expression)* ","?)? "]"
+```
 
 ## Operator Precedence
 
-```text
-( )
-++ --
-and
-or
-!
-**
-<< >> ^ ~ & |
-| * %
-+ -
-?:
-```
+Highest to lowest binding power:
 
-in case of similar precedence, the expression is parsed left to right
+| Power | Operators | Side |
+| --- | --- | --- |
+| 100 | `.` | Left |
+| 90 | `()` call, `[]` index | Left |
+| 80 | `++`, `--` postfix | Postfix |
+| 70 | `-`, `!`, `~`, `not` | Prefix |
+| 60 | `**` | Right |
+| 50 | `*`, `/`, `%` | Left |
+| 40 | `+`, `-` | Left |
+| 35 | `<<`, `>>` | Left |
+| 30 | `<`, `<=`, `>`, `>=` | Left |
+| 25 | `==`, `!=` | Left |
+| 20 | `&` | Left |
+| 18 | `^` | Left |
+| 16 | `\|` | Left |
+| 12 | `and`, `&&` | Left (short-circuit) |
+| 10 | `or`, `\|\|` | Left (short-circuit) |
+| 5 | `? :` ternary | Right |
+| 2 | `:=` inline assign | Right |
+
+## Built-in Functions
+
+- `print(...args)` and `println(...args)` — write values joined with spaces.
+- `input(prompt?)` — read a line through `YStdIO`.
+- `range(stop)`, `range(start, stop)`, `range(start, stop, step)` — return an array of numbers.
+- `floor(x)`, `ceil(x)`, `abs(x)` — math helpers.
+- `min(...args)` and `max(...args)` — work with numbers and one array.
+- `random()`, `random(max)`, `random(min, max)` — random numbers.
+
+## Array Methods
+
+- `length()`
+- `swap(i, j)`
+- `push(...values)`
+- `pop()`
+- `insert(index, value)`
+- `remove(index)`
+- `slice(start?, end?)`
+- `reverse()`
+- `clear()`
+- `indexOf(value)`

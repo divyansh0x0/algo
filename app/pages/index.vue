@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { World } from '../lib/core/engine';
+import { YASL_EXAMPLES } from '../lib/core/yasl/examples';
 import type { YTracer } from '../lib/core/yasl/tracer/YTracers';
 import { PLAYBACK_SPEEDS, useVisualizerEngine } from '../composables/useVisualizerEngine';
 import FlatButton from '../components/ui/FlatButton.vue';
@@ -13,14 +14,19 @@ import VisualizerPanel from '../components/feature/visualizer/VisualizerPanel.vu
 import EditorPanel from '../components/feature/editor/EditorPanel.vue';
 
 const DRAFT_STORAGE_KEY = 'algo-editor-draft';
-const DEFAULT_EXAMPLE_CODE = `let x = [1, 2, 3]
-x.swap(0, 1)
-x.swap(1, 2)
-x.swap(0, 1)`;
+const DEFAULT_PRESET_ID = 'array-swap';
+const DEFAULT_EXAMPLE_CODE = YASL_EXAMPLES.find((ex) => ex.id === DEFAULT_PRESET_ID)?.code ?? '';
+
+const presetOptions = YASL_EXAMPLES.map((ex) => ({ value: ex.id, label: ex.name }));
 
 const isIDELoaded = ref(false);
 const code = ref(DEFAULT_EXAMPLE_CODE);
 let saveDraftTimer: ReturnType<typeof setTimeout> | null = null;
+
+const activePresetId = computed(() => {
+    const match = YASL_EXAMPLES.find((ex) => ex.code === code.value);
+    return match ? match.id : '';
+});
 
 function readSavedDraft(): string | null {
     if (!import.meta.client || typeof localStorage === 'undefined') return null;
@@ -52,13 +58,15 @@ function onCodeChange(nextCode: string): void {
     }, 250);
 }
 
-function resetExample(): void {
+function selectPreset(presetId: string | number): void {
+    const preset = YASL_EXAMPLES.find((ex) => ex.id === presetId);
+    if (!preset) return;
     if (saveDraftTimer !== null) {
         clearTimeout(saveDraftTimer);
         saveDraftTimer = null;
     }
-    code.value = DEFAULT_EXAMPLE_CODE;
-    saveDraft(DEFAULT_EXAMPLE_CODE);
+    code.value = preset.code;
+    saveDraft(preset.code);
 }
 
 const settingsStore = useSettings();
@@ -194,13 +202,17 @@ function onSeek(next: number) {
                         </template>
 
                         <template #extra>
-                            <FlatButton
-                                aria-label="Reset example code"
-                                tooltip="Reset example code"
-                                @click="resetExample"
-                            >
-                                Example
-                            </FlatButton>
+                            <FlatTooltip text="Load a starter example">
+                                <FlatSelect
+                                    :model-value="activePresetId"
+                                    :options="presetOptions"
+                                    label="Presets"
+                                    placeholder="Presets"
+                                    aria-label="Choose code preset"
+                                    compact
+                                    @update:model-value="selectPreset"
+                                />
+                            </FlatTooltip>
                         </template>
 
                         <template #seek>

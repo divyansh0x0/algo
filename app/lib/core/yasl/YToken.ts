@@ -52,6 +52,7 @@ export enum YTokenType {
 
     // Keywords
     LET = "let",
+    CONST = "const",
     IF = "if",
     ELSE = "else",
     SWITCH = "switch",
@@ -69,6 +70,9 @@ export enum YTokenType {
     RETURN = "return",
     TRUE = "true",
     FALSE = "false",
+    IMPORT = "import",
+    FROM = "from",
+    AS = "as",
 
     // Symbols
     LPAREN = "(",
@@ -80,6 +84,7 @@ export enum YTokenType {
     COMMA = ",",
     DOT = ".",
     COLON = ":",
+    QUESTION = "?",
 
     IDENTIFIER = "identifier",
 }
@@ -119,6 +124,7 @@ export function StringifyTokenType(token_type: YTokenType): string {
         case YTokenType.NEGATE:
         case YTokenType.ASSIGN:
         case YTokenType.INLINE_ASSIGN:
+        case YTokenType.QUESTION:
             return "operator";
 
         // Literals
@@ -136,6 +142,7 @@ export function StringifyTokenType(token_type: YTokenType): string {
         case YTokenType.TRUE:
         case YTokenType.FALSE:
         case YTokenType.LET:
+        case YTokenType.CONST:
         case YTokenType.IF:
         case YTokenType.ELSE:
         case YTokenType.SWITCH:
@@ -151,6 +158,9 @@ export function StringifyTokenType(token_type: YTokenType): string {
         case YTokenType.INSTANCEOF:
         case YTokenType.FUNCTION:
         case YTokenType.RETURN:
+        case YTokenType.IMPORT:
+        case YTokenType.FROM:
+        case YTokenType.AS:
             return "keyword";
 
         // Symbols
@@ -179,14 +189,21 @@ export function StringifyTokenType(token_type: YTokenType): string {
     }
 }
 
-export type YTokenUnaryOp = YTokenType.NEGATE | YTokenType.MINUS | YTokenType.BIT_NOT;
+export type YTokenUnaryOp = YTokenType.NEGATE | YTokenType.MINUS | YTokenType.BIT_NOT | YTokenType.NOT;
 export type YTokenPostfixOp = YTokenType.INCREMENT | YTokenType.DECREMENT;
 export type YTokenBinaryOp =
-    YTokenType.PLUS
+    | YTokenType.PLUS
     | YTokenType.MINUS
     | YTokenType.MULTIPLY
     | YTokenType.DIVIDE
     | YTokenType.MODULO
+    | YTokenType.POWER
+    | YTokenType.EQUAL_EQUAL
+    | YTokenType.NOT_EQUAL
+    | YTokenType.LESS_THAN
+    | YTokenType.GREATER_THAN
+    | YTokenType.LESS_THAN_EQUAL_TO
+    | YTokenType.GREATER_THAN_EQUAL_TO
     | YTokenType.INLINE_ASSIGN
     | YTokenType.BIT_AND
     | YTokenType.BIT_OR
@@ -198,6 +215,7 @@ export type YTokenBinaryOp =
 export const YKeywords = Object.freeze(new Map<string, YTokenType>(
     [
         [ "let", YTokenType.LET ],
+        [ "const", YTokenType.CONST ],
         [ "switch", YTokenType.SWITCH ],
         [ "if", YTokenType.IF ],
         [ "else", YTokenType.ELSE ],
@@ -218,7 +236,10 @@ export const YKeywords = Object.freeze(new Map<string, YTokenType>(
         [ "or", YTokenType.OR ],
         [ "not", YTokenType.NOT ],
         [ "null", YTokenType.NULL ],
-        [ "then", YTokenType.THEN ]
+        [ "then", YTokenType.THEN ],
+        [ "import", YTokenType.IMPORT ],
+        [ "from", YTokenType.FROM ],
+        [ "as", YTokenType.AS ]
     ]
 ));
 

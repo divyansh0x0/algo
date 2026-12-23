@@ -12,6 +12,7 @@ const props = defineProps({
     modelValue: { type: [String, Number] as PropType<string | number>, required: true },
     options: { type: Array as PropType<SelectOption[]>, required: true },
     label: { type: String, required: false, default: '' },
+    placeholder: { type: String, required: false, default: '' },
     ariaLabel: { type: String, required: false, default: '' },
     disabled: { type: Boolean, default: false },
     mono: { type: Boolean, default: false },
@@ -31,8 +32,8 @@ const menuStyle = ref<Record<string, string>>({});
 const sheetDragY = ref(0);
 let sheetStartY: number | null = null;
 
-const selectedOption = computed(() => props.options.find((opt) => opt.value === props.modelValue) ?? props.options[0]);
-const displayLabel = computed(() => selectedOption.value?.label ?? String(props.modelValue));
+const selectedOption = computed(() => props.options.find((opt) => opt.value === props.modelValue));
+const displayLabel = computed(() => selectedOption.value?.label ?? (props.placeholder || props.options[0]?.label || String(props.modelValue)));
 const reducedMotion = computed(() => {
     if (typeof document === 'undefined') return false;
     return document.documentElement.dataset.reducedMotion === 'true';

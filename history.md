@@ -6,6 +6,20 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Top Panel Code Presets Dropdown
+- Added `hello-world` and `array-swap` presets in `app/lib/core/yasl/examples.ts` alongside the existing 8 algorithm examples.
+- Added an optional `placeholder` prop to `app/components/ui/FlatSelect.vue` so custom edited code displays `"Presets"`.
+- Replaced the single `Example` button in `app/pages/index.vue` `#extra` toolbar slot with a compact `FlatSelect` preset picker bound to `YASL_EXAMPLES` that updates the editor buffer and saves the draft.
+- Expanded `tests/yasl/YaslVM.test.ts` to cover `hello-world` and `array-swap`. Verified `npm test`, `npm run typecheck`, and `npm run lint`.
+
+## 2026-12-23 — Phase 7 YASL Core Language, Bytecode Compiler, Steppable VM, and Module Hooks
+- Tokens, AST, lexer, and helpers: added `const`, `import`, `from`, `as`, `?` ternary, `&&`, `||`, and block comments (`/* */`) across `app/lib/core/yasl/YToken.ts`, `YAst.ts`, `YNode.ts`, `YNodeFactory.ts`, `YTypeChecker.ts`, `parser/YHelpers.ts`, and `parser/YLexer.ts`. Added `StmtForInNode`, `StmtImportNode`, structured control-flow fields on AST nodes, and `getCompoundAssignmentOp`.
+- Full parser: expanded `app/lib/core/yasl/parser/YParser.ts` for blocks `{ ... }`, `if` with `else if` and `else`, `while`, C-style `for`, `for x in expr`, `break`, `continue`, `switch` with `case` and `default`, `fn`, `return`, `const`, compound assignments, postfix `++` and `--`, ternary `? :`, multiline array literals, and top-level Python-like imports with relative dots and source spans.
+- Runtime natives, modules, and examples: added `isConst` tracking and `entries()` in `app/lib/core/yasl/environment/environment.ts`, added `list()` in `app/lib/core/yasl/natives/YNativeMethodRegistry.ts`, expanded `YArrayObj.ts` and `methods/YArrayNativeMethods.ts` (`push`, `pop`, `insert`, `remove`, `slice`, `reverse`, `clear`, `indexOf`, `length`, `swap`), expanded `YNativeFunction.ts` (`print`, `println`, `input`, `range`, `floor`, `ceil`, `abs`, `min`, `max`, `random`), added `index` on `YTracerArrayWrite` in `tracer/YTracers.ts` and `tracer/YTraceList.ts`, added `modules/ModuleResolver.ts` (`InMemoryModuleResolver`, cycle detection with full chain, topological order), and added 8 starter algorithm examples in `app/lib/core/yasl/examples.ts`.
+- Bytecode compiler and steppable VM: added `app/lib/core/yasl/compiler/Bytecode.ts`, `app/lib/core/yasl/compiler/Compiler.ts`, `app/lib/core/yasl/vm/YaslVM.ts` (registers, operand stack, call stack, lexical scopes, source map, O(1) backward undo deltas, `maxSteps` guard, and snapshots), `app/lib/core/yasl/vm/vmWorker.ts`, and `app/lib/core/yasl/vm/WorkerBridge.ts`.
+- Runner, adapter, and docs: updated `app/lib/core/yasl/runner.ts` to run `parser.getProgram()` before `parser.getErrors()` and execute via `YaslCompiler` plus `YaslVM`, updated `app/lib/core/yasl/index.ts`, updated `app/lib/core/engine/visualizerAdapter.ts` to handle `ARRAY_WRITE` updates with active indices, kept `TracerVisitor.ts` green with empty stubs for the two new visitor methods, and synced `app/lib/core/yasl/language.md` to real parser rules.
+- Tests and verification: added `tests/yasl/YaslVM.test.ts` and `tests/yasl/ModuleResolver.test.ts`, expanded `tests/yasl/YLexer.test.ts`, and checked off verified Phase 7 items in `plan.md`. Verified `npm test` (30 files, 148 tests passing), `npm run typecheck` (zero errors), and `npm run lint` (zero errors, zero warnings). Left ECS data structure visuals, worker Cancel button UI, Variables and Call Stack toggle UI, and `TracerVisitor` retirement open.
+
 ## 2026-12-23 — Dual Light and Dark Split Swatches and Custom Color Picker
 - Added `hexToHsl`, `hslToHex`, `hexToHsv`, `hsvToHex`, and contrast-aware `derivePairedColor` in `app/lib/core/settings/contrast.ts`.
 - Added persisted `accentLight`, `accentDark`, `customSyntaxLight`, and `customSyntaxDark` fields in `app/lib/core/settings/` (`types.ts`, `defaults.ts`, `validator.ts` with migration fallback for older JSON) and wired `setAccentPair` and `setSyntaxColorPair` in `app/composables/useSettings.ts`.

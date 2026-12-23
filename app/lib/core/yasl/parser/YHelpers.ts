@@ -44,6 +44,7 @@ export function isOperator(token: YToken): boolean {
         case YTokenType.AND:
         case YTokenType.OR:
         case YTokenType.INLINE_ASSIGN:
+        case YTokenType.QUESTION:
         case YTokenType.DECREMENT:
         case YTokenType.INCREMENT:
             return true;
@@ -95,6 +96,8 @@ export function getBindingPower(token_type: YTokenType): [number, number] | null
             return [12, 13];
         case YTokenType.OR:
             return [10, 11];
+        case YTokenType.QUESTION:
+            return [5, 4];
         case YTokenType.INLINE_ASSIGN:
             return [2, 1];
         default:
@@ -119,6 +122,25 @@ export function isAssignmentOperator(type: YTokenType): boolean {
 
 export function isPostfixOperator(type: YTokenType): boolean {
     return type === YTokenType.INCREMENT || type === YTokenType.DECREMENT;
+}
+
+export function getCompoundAssignmentOp(type: YTokenType): YTokenType | null {
+    switch (type) {
+        case YTokenType.PLUS_ASSIGN:
+            return YTokenType.PLUS;
+        case YTokenType.MINUS_ASSIGN:
+            return YTokenType.MINUS;
+        case YTokenType.MULTIPLY_ASSIGN:
+            return YTokenType.MULTIPLY;
+        case YTokenType.DIVIDE_ASSIGN:
+            return YTokenType.DIVIDE;
+        case YTokenType.MOD_ASSIGN:
+            return YTokenType.MODULO;
+        case YTokenType.POW_ASSIGN:
+            return YTokenType.POWER;
+        default:
+            return null;
+    }
 }
 
 export function isExpressionTerminator(type: YTokenType): boolean {
