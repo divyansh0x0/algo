@@ -6,6 +6,17 @@ Chronological record of milestones and major changes in **Algorithm Visualizer**
 
 ---
 
+## 2026-12-23 — Fix Settings Close Button Position and Visibility on Mobile
+- Moved `.close-anchor` in `app/components/feature/settings/SettingsModal.vue` onto `.modal-panel` so the close button sits at the top-right corner across from `Settings` on mobile instead of inside the lower content pane.
+- Switched the close button from `variant="ghost"` to `variant="secondary"` with a `40px × 40px` mobile touch target (`36px × 36px` desktop) for clear visibility, and removed redundant right padding from `.content-header` on mobile.
+
+## 2026-12-23 — Custom Form Controls, Mobile Fullscreen Settings, and UI Scale
+- Added custom cross-browser UI components under `app/components/ui/`: `FlatToggle.vue` (`role="switch"` with spring thumb and larger Android-style sizing on small screens), `FlatSlider.vue` (Pointer Events `role="slider"` with keyboard support, filled track, and drag value pill), and `FlatSelect.vue` (`role="combobox"` with teleported floating menu on desktop and Android-style bottom sheet with drag handle on small screens).
+- Added `app/composables/useIsCompactScreen.ts` and added `chevron-down` and `check` icons in `app/components/base/BaseIcon.vue`.
+- Added persisted `uiScale` (`0.85` to `1.3`, step `0.05`, default `1`) in `app/lib/core/settings/` (`types.ts`, `defaults.ts`, `validator.ts`) and `app/composables/useSettings.ts`, paired with scaled `--font-size-*` tokens in `app/assets/css/theme.css` so base UI text is larger and scales cleanly without touching `line-height`, `letter-spacing`, canvas DPR, or code editor font size.
+- Replaced all native checkboxes, sliders, and selects in `app/pages/index.vue`, `SettingsEditorTab.vue`, and `SettingsVisualizerTab.vue`, raised row heights to `min-height: 48px` on both desktop and mobile, switched `SettingsModal.vue` to fullscreen on small screens (`<= 640px`), and wired `--font-size-*` tokens across settings tabs, `FlatButton.vue`, `AppHeader.vue`, and `EditorConsole.vue`.
+- Added `tests/ui/FormControls.test.ts`, expanded `tests/editor/Settings.test.ts` for `uiScale`, and updated `tests/ui/SettingsModal.test.ts`. Verified `npm test` (27 files, 126 tests passing), `npm run typecheck` (zero errors), and `npm run lint` (zero errors, zero warnings).
+
 ## 2026-12-23 — Settings Typography Hierarchy and Button Contrast
 - Fixed settings heading scale without changing line or letter spacing: `h2.content-title` raised to `20px` bold, `.sidebar-label` raised to `15px` bold, and `h3.group-title` across all five settings tabs raised from muted `12px` to `15px` semibold primary text.
 - Raised `.flat-button-secondary` background in `app/components/ui/FlatButton.vue` to `var(--color-surface-container-highest)` so buttons remain clearly distinct inside both main surfaces and the settings modal.

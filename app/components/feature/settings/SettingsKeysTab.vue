@@ -143,8 +143,8 @@ function hasOverride(actionId: string): boolean {
 }
 
 .group-title {
-    margin: 0 0 2px;
-    font-size: 15px;
+    margin: 0 0 6px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
     color: var(--color-on-surface);
 }
@@ -156,17 +156,17 @@ function hasOverride(actionId: string): boolean {
 
 .hint {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-xs);
     color: var(--color-on-surface-variant);
 }
 
 .conflict-note {
     margin: 0;
     padding: 8px 10px;
-    border-radius: 4px;
+    border-radius: 6px;
     background-color: var(--color-surface-container-high);
     color: var(--color-error);
-    font-size: 12px;
+    font-size: var(--font-size-xs);
 }
 
 .key-list {
@@ -180,8 +180,9 @@ function hasOverride(actionId: string): boolean {
     align-items: center;
     justify-content: space-between;
     gap: var(--spacing-sm);
-    padding: 5px 8px;
-    border-radius: 4px;
+    min-height: 48px;
+    padding: 6px 10px;
+    border-radius: 6px;
     background-color: var(--color-surface-container-high);
 }
 
@@ -190,7 +191,7 @@ function hasOverride(actionId: string): boolean {
 }
 
 .action-label {
-    font-size: 13px;
+    font-size: var(--font-size-base);
     color: var(--color-on-surface);
 }
 
@@ -202,10 +203,11 @@ function hasOverride(actionId: string): boolean {
 
 .key-button {
     font-family: var(--font-mono);
-    font-size: 12px;
-    padding: 4px 8px;
+    font-size: var(--font-size-xs);
+    min-height: 36px;
+    padding: 4px 10px;
     border: none;
-    border-radius: 4px;
+    border-radius: 6px;
     background-color: var(--color-surface-container-highest);
     color: var(--color-on-surface);
     cursor: pointer;

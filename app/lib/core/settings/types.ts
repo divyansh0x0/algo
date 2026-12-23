@@ -58,6 +58,7 @@ export interface KeybindingPreferences {
 export interface AppSettings {
     version: number;
     uiFont: string;
+    uiScale: number;
     theme: ThemePreferences;
     editor: EditorPreferences;
     visualizer: VisualizerPreferences;

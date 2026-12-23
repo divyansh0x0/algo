@@ -99,6 +99,7 @@ export const BUILT_IN_THEME_PRESETS: ThemePreset[] = [
 ];
 
 export const FONT_SIZE_RANGE = { min: 11, max: 24 } as const;
+export const UI_SCALE_RANGE = { min: 0.85, max: 1.3, step: 0.05 } as const;
 export const TAB_SIZE_OPTIONS = [2, 4, 8] as const;
 export const PLAYBACK_SPEED_OPTIONS = [0.5, 1, 1.5, 2, 4] as const;
 
@@ -106,6 +107,7 @@ export function createDefaultSettings(): AppSettings {
     return {
         version: SETTINGS_VERSION,
         uiFont: UI_FONT_OPTIONS[0]!.id,
+        uiScale: 1,
         theme: {
             mode: "auto",
             accent: "#2563eb",

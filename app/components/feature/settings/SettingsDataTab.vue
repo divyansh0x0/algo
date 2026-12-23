@@ -139,15 +139,15 @@ function handleResetAll() {
 }
 
 .group-title {
-    margin: 0 0 2px;
-    font-size: 15px;
+    margin: 0 0 6px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
     color: var(--color-on-surface);
 }
 
 .hint {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-xs);
     color: var(--color-on-surface-variant);
 }
 
@@ -163,23 +163,23 @@ function handleResetAll() {
 
 .json-textarea {
     width: 100%;
-    padding: 8px;
+    padding: 8px 10px;
     border: none;
-    border-radius: 4px;
+    border-radius: 6px;
     background-color: var(--color-surface-container-highest);
     color: var(--color-on-surface);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--font-size-xs);
     resize: vertical;
 }
 
 .status {
     margin: 0;
     padding: 8px 10px;
-    border-radius: 4px;
+    border-radius: 6px;
     background-color: var(--color-surface-container-high);
     color: var(--color-on-surface);
-    font-size: 12px;
+    font-size: var(--font-size-sm);
 }
 
 .status.error {

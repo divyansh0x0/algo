@@ -11,6 +11,7 @@ import {
     TAB_SIZE_OPTIONS,
     TARGET_LANGUAGE_OPTIONS,
     UI_FONT_OPTIONS,
+    UI_SCALE_RANGE,
 } from "./defaults";
 import { KEYBINDING_ACTIONS } from "./keybindingCatalog";
 import {
@@ -112,6 +113,10 @@ export function validateSettings(raw: unknown): SettingsValidationResult {
     const uiFont = typeof raw.uiFont === "string" && VALID_UI_FONTS.has(raw.uiFont)
         ? raw.uiFont
         : defaults.uiFont;
+    const rawUiScale = typeof raw.uiScale === "number" && Number.isFinite(raw.uiScale)
+        ? Math.round(raw.uiScale / UI_SCALE_RANGE.step) * UI_SCALE_RANGE.step
+        : defaults.uiScale;
+    const uiScale = Number(Math.max(UI_SCALE_RANGE.min, Math.min(UI_SCALE_RANGE.max, rawUiScale)).toFixed(2));
 
     const rawTheme = isPlainObject(raw.theme) ? raw.theme : {};
     const mode = typeof rawTheme.mode === "string" && VALID_THEME_MODES.has(rawTheme.mode as ThemeModeValue)
@@ -180,6 +185,7 @@ export function validateSettings(raw: unknown): SettingsValidationResult {
         settings: {
             version: SETTINGS_VERSION,
             uiFont,
+            uiScale,
             theme: {
                 mode,
                 accent,

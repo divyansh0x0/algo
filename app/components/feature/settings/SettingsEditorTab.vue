@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { computed } from 'vue';
 import {
     FONT_SIZE_RANGE,
     IDE_MONO_FONT_OPTIONS,
@@ -6,13 +7,18 @@ import {
     TAB_SIZE_OPTIONS,
     TARGET_LANGUAGE_OPTIONS,
     UI_FONT_OPTIONS,
+    UI_SCALE_RANGE,
     type EditorPreferences,
     type SyntaxStyleId,
     type TargetLanguageId,
 } from '../../../lib/core/settings';
+import FlatSelect from '../../ui/FlatSelect.vue';
+import FlatSlider from '../../ui/FlatSlider.vue';
+import FlatToggle from '../../ui/FlatToggle.vue';
 
 defineProps<{
     uiFont: string;
+    uiScale: number;
     editor: EditorPreferences;
     syntaxStyle: SyntaxStyleId;
     targetLanguage: TargetLanguageId;
@@ -20,10 +26,25 @@ defineProps<{
 
 const emit = defineEmits<{
     (e: 'update:ui-font', font: string): void;
+    (e: 'update:ui-scale', scale: number): void;
     (e: 'update:editor', patch: Partial<EditorPreferences>): void;
     (e: 'update:syntax-style', style: SyntaxStyleId): void;
     (e: 'update:target-language', lang: TargetLanguageId): void;
 }>();
+
+const monoFontOptions = computed(() => IDE_MONO_FONT_OPTIONS.map((o) => ({ value: o.id, label: o.label })));
+const uiFontOptions = computed(() => UI_FONT_OPTIONS.map((o) => ({ value: o.id, label: o.label })));
+const tabSizeOptions = computed(() => TAB_SIZE_OPTIONS.map((s) => ({ value: s, label: `${s} spaces` })));
+const syntaxStyleOptions = computed(() => SYNTAX_STYLE_OPTIONS.map((o) => ({ value: o.id, label: o.label })));
+const targetLanguageOptions = computed(() => TARGET_LANGUAGE_OPTIONS.map((o) => ({ value: o.id, label: o.label })));
+
+function formatScale(val: number): string {
+    return `${Math.round(val * 100)}%`;
+}
+
+function formatPx(val: number): string {
+    return `${val}px`;
+}
 </script>
 
 <template>
@@ -31,135 +52,147 @@ const emit = defineEmits<{
         <section class="group">
             <h3 class="group-title">Fonts and Size</h3>
 
-            <label class="field-row">
+            <div class="field-row">
+                <span class="field-label">UI scale</span>
+                <div class="slider-control">
+                    <span class="slider-readout">{{ formatScale(uiScale) }}</span>
+                    <FlatSlider
+                        :model-value="uiScale"
+                        :min="UI_SCALE_RANGE.min"
+                        :max="UI_SCALE_RANGE.max"
+                        :step="UI_SCALE_RANGE.step"
+                        :format-value="formatScale"
+                        show-drag-value
+                        aria-label="UI scale"
+                        @update:model-value="emit('update:ui-scale', $event)"
+                    />
+                </div>
+            </div>
+
+            <div class="field-row">
+                <span class="field-label">Code font size</span>
+                <div class="slider-control">
+                    <span class="slider-readout">{{ formatPx(editor.fontSize) }}</span>
+                    <FlatSlider
+                        :model-value="editor.fontSize"
+                        :min="FONT_SIZE_RANGE.min"
+                        :max="FONT_SIZE_RANGE.max"
+                        :step="1"
+                        :format-value="formatPx"
+                        show-drag-value
+                        aria-label="Code font size"
+                        @update:model-value="emit('update:editor', { fontSize: $event })"
+                    />
+                </div>
+            </div>
+
+            <div class="field-row">
                 <span class="field-label">Code font</span>
-                <select
-                    class="select-input"
-                    :value="editor.monoFont"
-                    @change="emit('update:editor', { monoFont: ($event.target as HTMLSelectElement).value })"
-                >
-                    <option v-for="opt in IDE_MONO_FONT_OPTIONS" :key="opt.id" :value="opt.id">
-                        {{ opt.label }}
-                    </option>
-                </select>
-            </label>
+                <FlatSelect
+                    :model-value="editor.monoFont"
+                    :options="monoFontOptions"
+                    label="Code font"
+                    @update:model-value="emit('update:editor', { monoFont: String($event) })"
+                />
+            </div>
 
-            <label class="field-row">
+            <div class="field-row">
                 <span class="field-label">UI font</span>
-                <select
-                    class="select-input"
-                    :value="uiFont"
-                    @change="emit('update:ui-font', ($event.target as HTMLSelectElement).value)"
-                >
-                    <option v-for="opt in UI_FONT_OPTIONS" :key="opt.id" :value="opt.id">
-                        {{ opt.label }}
-                    </option>
-                </select>
-            </label>
+                <FlatSelect
+                    :model-value="uiFont"
+                    :options="uiFontOptions"
+                    label="UI font"
+                    @update:model-value="emit('update:ui-font', String($event))"
+                />
+            </div>
 
-            <label class="field-row">
-                <span class="field-label">Font size ({{ editor.fontSize }}px)</span>
-                <input
-                    class="range-input"
-                    type="range"
-                    :min="FONT_SIZE_RANGE.min"
-                    :max="FONT_SIZE_RANGE.max"
-                    :value="editor.fontSize"
-                    @input="emit('update:editor', { fontSize: Number(($event.target as HTMLInputElement).value) })"
-                >
-            </label>
-
-            <label class="field-row">
+            <div class="field-row">
                 <span class="field-label">Tab size</span>
-                <select
-                    class="select-input"
-                    :value="editor.tabSize"
-                    @change="emit('update:editor', { tabSize: Number(($event.target as HTMLSelectElement).value) })"
-                >
-                    <option v-for="size in TAB_SIZE_OPTIONS" :key="size" :value="size">
-                        {{ size }} spaces
-                    </option>
-                </select>
-            </label>
+                <FlatSelect
+                    :model-value="editor.tabSize"
+                    :options="tabSizeOptions"
+                    label="Tab size"
+                    @update:model-value="emit('update:editor', { tabSize: Number($event) })"
+                />
+            </div>
         </section>
 
         <section class="group">
             <h3 class="group-title">Display</h3>
 
-            <label class="toggle-row">
+            <div class="toggle-row" @click="emit('update:editor', { useSoftTabs: !editor.useSoftTabs })">
                 <span class="field-label">Use soft tabs (spaces)</span>
-                <input
-                    type="checkbox"
-                    :checked="editor.useSoftTabs"
-                    @change="emit('update:editor', { useSoftTabs: ($event.target as HTMLInputElement).checked })"
-                >
-            </label>
+                <FlatToggle
+                    :model-value="editor.useSoftTabs"
+                    aria-label="Use soft tabs"
+                    @click.stop
+                    @update:model-value="emit('update:editor', { useSoftTabs: $event })"
+                />
+            </div>
 
-            <label class="toggle-row">
+            <div class="toggle-row" @click="emit('update:editor', { showLineNumbers: !editor.showLineNumbers })">
                 <span class="field-label">Line numbers</span>
-                <input
-                    type="checkbox"
-                    :checked="editor.showLineNumbers"
-                    @change="emit('update:editor', { showLineNumbers: ($event.target as HTMLInputElement).checked })"
-                >
-            </label>
+                <FlatToggle
+                    :model-value="editor.showLineNumbers"
+                    aria-label="Line numbers"
+                    @click.stop
+                    @update:model-value="emit('update:editor', { showLineNumbers: $event })"
+                />
+            </div>
 
-            <label class="toggle-row">
+            <div class="toggle-row" @click="emit('update:editor', { highlightActiveLine: !editor.highlightActiveLine })">
                 <span class="field-label">Highlight active line</span>
-                <input
-                    type="checkbox"
-                    :checked="editor.highlightActiveLine"
-                    @change="emit('update:editor', { highlightActiveLine: ($event.target as HTMLInputElement).checked })"
-                >
-            </label>
+                <FlatToggle
+                    :model-value="editor.highlightActiveLine"
+                    aria-label="Highlight active line"
+                    @click.stop
+                    @update:model-value="emit('update:editor', { highlightActiveLine: $event })"
+                />
+            </div>
 
-            <label class="toggle-row">
+            <div class="toggle-row" @click="emit('update:editor', { showWhitespace: !editor.showWhitespace })">
                 <span class="field-label">Show whitespace dots</span>
-                <input
-                    type="checkbox"
-                    :checked="editor.showWhitespace"
-                    @change="emit('update:editor', { showWhitespace: ($event.target as HTMLInputElement).checked })"
-                >
-            </label>
+                <FlatToggle
+                    :model-value="editor.showWhitespace"
+                    aria-label="Show whitespace dots"
+                    @click.stop
+                    @update:model-value="emit('update:editor', { showWhitespace: $event })"
+                />
+            </div>
 
-            <label class="toggle-row">
+            <div class="toggle-row" @click="emit('update:editor', { wordWrap: !editor.wordWrap })">
                 <span class="field-label">Word wrap</span>
-                <input
-                    type="checkbox"
-                    :checked="editor.wordWrap"
-                    @change="emit('update:editor', { wordWrap: ($event.target as HTMLInputElement).checked })"
-                >
-            </label>
+                <FlatToggle
+                    :model-value="editor.wordWrap"
+                    aria-label="Word wrap"
+                    @click.stop
+                    @update:model-value="emit('update:editor', { wordWrap: $event })"
+                />
+            </div>
         </section>
 
         <section class="group">
             <h3 class="group-title">Language Preferences</h3>
 
-            <label class="field-row">
+            <div class="field-row">
                 <span class="field-label">Syntax style (preview)</span>
-                <select
-                    class="select-input"
-                    :value="syntaxStyle"
-                    @change="emit('update:syntax-style', ($event.target as HTMLSelectElement).value as SyntaxStyleId)"
-                >
-                    <option v-for="opt in SYNTAX_STYLE_OPTIONS" :key="opt.id" :value="opt.id">
-                        {{ opt.label }}
-                    </option>
-                </select>
-            </label>
+                <FlatSelect
+                    :model-value="syntaxStyle"
+                    :options="syntaxStyleOptions"
+                    label="Syntax style"
+                    @update:model-value="emit('update:syntax-style', $event as SyntaxStyleId)"
+                />
+            </div>
 
-            <label class="field-row">
+            <div class="field-row">
                 <span class="field-label">Export target (preview)</span>
-                <select
-                    class="select-input"
-                    :value="targetLanguage"
-                    @change="emit('update:target-language', ($event.target as HTMLSelectElement).value as TargetLanguageId)"
-                >
-                    <option v-for="opt in TARGET_LANGUAGE_OPTIONS" :key="opt.id" :value="opt.id">
-                        {{ opt.label }}
-                    </option>
-                </select>
-            </label>
+                <FlatSelect
+                    :model-value="targetLanguage"
+                    :options="targetLanguageOptions"
+                    label="Export target"
+                    @update:model-value="emit('update:target-language', $event as TargetLanguageId)"
+                />
+            </div>
         </section>
     </div>
 </template>
@@ -174,12 +207,12 @@ const emit = defineEmits<{
 .group {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-sm);
+    gap: 2px;
 }
 
 .group-title {
-    margin: 0 0 2px;
-    font-size: 15px;
+    margin: 0 0 6px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
     color: var(--color-on-surface);
 }
@@ -190,6 +223,7 @@ const emit = defineEmits<{
     align-items: center;
     justify-content: space-between;
     gap: var(--spacing-md);
+    min-height: 48px;
     padding: 4px 0;
 }
 
@@ -198,30 +232,23 @@ const emit = defineEmits<{
 }
 
 .field-label {
-    font-size: 13px;
+    font-size: var(--font-size-base);
     color: var(--color-on-surface);
 }
 
-.select-input {
-    padding: 5px 8px;
-    border: none;
-    border-radius: 4px;
-    background-color: var(--color-surface-container-highest);
-    color: var(--color-on-surface);
-    font-family: var(--font-sans);
-    font-size: 13px;
-    cursor: pointer;
+.slider-control {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    width: min(210px, 52%);
+    flex-shrink: 0;
 }
 
-.range-input {
-    width: 120px;
-    accent-color: var(--accent);
-}
-
-.toggle-row input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--accent);
-    cursor: pointer;
+.slider-readout {
+    min-width: 44px;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    color: var(--color-on-surface-variant);
 }
 </style>

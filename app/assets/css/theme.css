@@ -3,6 +3,13 @@
     --font-mono: 'JetBrains Mono', monospace;
     --font-family: var(--font-sans);
 
+    --ui-scale: 1;
+    --font-size-xs: calc(13px * var(--ui-scale));
+    --font-size-sm: calc(14px * var(--ui-scale));
+    --font-size-base: calc(15px * var(--ui-scale));
+    --font-size-lg: calc(17px * var(--ui-scale));
+    --font-size-xl: calc(22px * var(--ui-scale));
+
     --spacing-xs: 4px;
     --spacing-sm: 8px;
     --spacing-md: 16px;

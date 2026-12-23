@@ -234,8 +234,8 @@ function commitRename() {
 }
 
 .group-title {
-    margin: 0 0 2px;
-    font-size: 15px;
+    margin: 0 0 6px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
     color: var(--color-on-surface);
 }
@@ -274,7 +274,7 @@ function commitRename() {
 }
 
 .field-label {
-    font-size: 13px;
+    font-size: var(--font-size-base);
     color: var(--color-on-surface);
 }
 
@@ -296,13 +296,14 @@ function commitRename() {
 .text-input {
     flex: 1;
     min-width: 0;
-    padding: 6px 8px;
+    min-height: 40px;
+    padding: 6px 10px;
     border: none;
-    border-radius: 4px;
+    border-radius: 6px;
     background-color: var(--color-surface-container-highest);
     color: var(--color-on-surface);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--font-size-sm);
 }
 
 .text-input.mono {
@@ -313,7 +314,7 @@ function commitRename() {
 
 .note {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-xs);
 }
 
 .note.muted {
@@ -362,11 +363,12 @@ function commitRename() {
     align-items: center;
     gap: var(--spacing-sm);
     flex: 1;
+    min-height: 40px;
     border: none;
     background: transparent;
     color: var(--color-on-surface);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--font-size-base);
     text-align: left;
     cursor: pointer;
     padding: 4px 0;

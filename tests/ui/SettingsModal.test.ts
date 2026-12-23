@@ -27,6 +27,7 @@ function stubComposables(open = true, reducedMotion = false) {
         renameCustomPreset: vi.fn(),
         deleteCustomPreset: vi.fn(),
         setUiFont: vi.fn(),
+        setUiScale: vi.fn(),
         updateEditor: vi.fn(),
         setSyntaxStyle: vi.fn(),
         setTargetLanguage: vi.fn(),

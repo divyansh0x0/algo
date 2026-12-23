@@ -34,7 +34,7 @@
 
 .header-title {
     font-family: var(--font-sans);
-    font-size: 15px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
     color: var(--color-on-surface);
     margin: 0;

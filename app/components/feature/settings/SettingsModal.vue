@@ -63,6 +63,17 @@ onBeforeUnmount(() => {
         <div v-if="settingsStore.drawerOpen.value" class="modal-root" role="dialog" aria-modal="true" aria-label="Settings">
             <div class="modal-backdrop" @click="settingsStore.closeDrawer" />
             <div class="modal-panel">
+                <div class="close-anchor">
+                    <FlatButton
+                        variant="secondary"
+                        icon="close"
+                        class="close-button"
+                        aria-label="Close settings"
+                        tooltip="Close (Esc)"
+                        @click="settingsStore.closeDrawer"
+                    />
+                </div>
+
                 <aside class="modal-sidebar">
                     <p class="sidebar-label">Settings</p>
                     <nav class="sidebar-nav" role="tablist" aria-label="Settings sections">
@@ -82,16 +93,6 @@ onBeforeUnmount(() => {
                 </aside>
 
                 <section class="modal-content">
-                    <div class="close-anchor">
-                        <FlatButton
-                            variant="ghost"
-                            icon="close"
-                            aria-label="Close settings"
-                            tooltip="Close (Esc)"
-                            @click="settingsStore.closeDrawer"
-                        />
-                    </div>
-
                     <Transition :name="tabTransitionName" mode="out-in">
                         <div :key="activeTab" class="content-pane">
                             <header class="content-header">
@@ -117,17 +118,19 @@ onBeforeUnmount(() => {
                                     @delete-preset="settingsStore.deleteCustomPreset"
                                 />
 
-                                <SettingsEditorTab
-                                    v-else-if="activeTab === 'editor'"
-                                    :ui-font="settingsStore.settings.value.uiFont"
-                                    :editor="settingsStore.settings.value.editor"
-                                    :syntax-style="settingsStore.settings.value.syntaxStyle"
-                                    :target-language="settingsStore.settings.value.targetLanguage"
-                                    @update:ui-font="settingsStore.setUiFont"
-                                    @update:editor="settingsStore.updateEditor"
-                                    @update:syntax-style="settingsStore.setSyntaxStyle"
-                                    @update:target-language="settingsStore.setTargetLanguage"
-                                />
+                    <SettingsEditorTab
+                        v-else-if="activeTab === 'editor'"
+                        :ui-font="settingsStore.settings.value.uiFont"
+                        :ui-scale="settingsStore.settings.value.uiScale"
+                        :editor="settingsStore.settings.value.editor"
+                        :syntax-style="settingsStore.settings.value.syntaxStyle"
+                        :target-language="settingsStore.settings.value.targetLanguage"
+                        @update:ui-font="settingsStore.setUiFont"
+                        @update:ui-scale="settingsStore.setUiScale"
+                        @update:editor="settingsStore.updateEditor"
+                        @update:syntax-style="settingsStore.setSyntaxStyle"
+                        @update:target-language="settingsStore.setTargetLanguage"
+                    />
 
                                 <SettingsVisualizerTab
                                     v-else-if="activeTab === 'visualizer'"
@@ -206,7 +209,7 @@ onBeforeUnmount(() => {
 .sidebar-label {
     margin: 0;
     padding: 0 var(--spacing-sm) 4px;
-    font-size: 15px;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     color: var(--color-on-surface);
 }
@@ -224,10 +227,11 @@ onBeforeUnmount(() => {
     background: transparent;
     color: var(--color-on-surface-variant);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--font-size-base);
     font-weight: 500;
-    padding: 8px 10px;
-    border-radius: 4px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 6px;
     cursor: pointer;
     transition: background-color var(--transition-speed) var(--transition-ease),
         color var(--transition-speed) var(--transition-ease);
@@ -257,7 +261,13 @@ onBeforeUnmount(() => {
     position: absolute;
     top: var(--spacing-md);
     right: var(--spacing-lg);
-    z-index: 2;
+    z-index: 3;
+}
+
+.close-button {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
 }
 
 .content-pane {
@@ -278,7 +288,7 @@ onBeforeUnmount(() => {
 
 .content-title {
     margin: 0;
-    font-size: 20px;
+    font-size: var(--font-size-xl);
     font-weight: 700;
     color: var(--color-on-surface);
 }
@@ -344,47 +354,69 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
     .modal-root {
-        padding: var(--spacing-sm);
+        padding: 0;
+    }
+
+    .modal-backdrop {
+        display: none;
     }
 
     .modal-panel {
         width: 100%;
-        height: 92vh;
+        height: 100vh;
+        height: 100dvh;
+        border-radius: 0;
         flex-direction: column;
     }
 
     .modal-sidebar {
         width: 100%;
-        padding: var(--spacing-sm);
+        padding: var(--spacing-sm) var(--spacing-md);
+        padding-top: max(var(--spacing-sm), env(safe-area-inset-top));
     }
 
     .sidebar-label {
-        display: none;
+        display: flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 0 48px 0 0;
     }
 
     .sidebar-nav {
         flex-direction: row;
         overflow-x: auto;
-        gap: 4px;
+        gap: 6px;
     }
 
     .nav-item {
         width: auto;
         white-space: nowrap;
-        padding: 6px 10px;
+        min-height: 44px;
+        padding: 8px 14px;
     }
 
     .close-anchor {
-        top: var(--spacing-sm);
+        top: max(var(--spacing-sm), env(safe-area-inset-top));
         right: var(--spacing-md);
     }
 
+    .close-button {
+        min-width: 40px;
+        min-height: 40px;
+    }
+
     .content-header {
-        padding: var(--spacing-sm) calc(var(--spacing-md) + 40px) var(--spacing-sm) var(--spacing-md);
+        padding: var(--spacing-md) var(--spacing-md) var(--spacing-sm);
     }
 
     .content-body {
-        padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);
+        padding: var(--spacing-sm) var(--spacing-md) max(var(--spacing-lg), env(safe-area-inset-bottom));
+    }
+
+    .settings-modal-enter-from .modal-panel,
+    .settings-modal-leave-to .modal-panel {
+        opacity: 0;
+        transform: translateY(16px);
     }
 
     .settings-tab-next-enter-from,

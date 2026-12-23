@@ -19,6 +19,7 @@ describe("settings validation and serialization", () => {
     it("creates defaults with version 1", () => {
         const defaults = createDefaultSettings();
         expect(defaults.version).toBe(SETTINGS_VERSION);
+        expect(defaults.uiScale).toBe(1);
         expect(defaults.editor.tabSize).toBe(4);
         expect(defaults.visualizer.showDebugHud).toBe(false);
         expect(defaults.visualizer.showArrayIndices).toBe(true);
@@ -61,6 +62,7 @@ describe("settings validation and serialization", () => {
 
         const result = validateSettings({
             version: 99,
+            uiScale: 4,
             theme: {
                 mode: "neon",
                 accent: "not-a-color",
@@ -84,6 +86,7 @@ describe("settings validation and serialization", () => {
         });
 
         expect(result.settings.version).toBe(SETTINGS_VERSION);
+        expect(result.settings.uiScale).toBe(1.3);
         expect(result.settings.theme.mode).toBe("auto");
         expect(result.settings.theme.accent).toBe("#2563eb");
         expect(result.settings.theme.customPresets).toEqual([]);

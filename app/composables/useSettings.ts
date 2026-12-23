@@ -100,6 +100,7 @@ function applyCssAndTheme(settings: AppSettings): void {
 
     root.style.setProperty('--font-sans', settings.uiFont);
     root.style.setProperty('--font-mono', settings.editor.monoFont);
+    root.style.setProperty('--ui-scale', String(settings.uiScale));
 
     if (settings.visualizer.reducedMotion) {
         root.dataset.reducedMotion = 'true';
@@ -321,6 +322,14 @@ export function useSettings() {
         commit(next);
     }
 
+    function setUiScale(scale: number): void {
+        const next = validateSettings({
+            ...settings.value,
+            uiScale: scale,
+        }).settings;
+        commit(next);
+    }
+
     function setSyntaxStyle(style: SyntaxStyleId): void {
         commit({
             ...settings.value,
@@ -429,6 +438,7 @@ export function useSettings() {
         updateEditor,
         updateVisualizer,
         setUiFont,
+        setUiScale,
         setSyntaxStyle,
         setTargetLanguage,
         setKeybindingPreset,

@@ -82,8 +82,8 @@ watch(() => props.logs.length, () => {
 
 .console-title {
     font-family: var(--font-sans);
-    color: var(--color-on-surface-variant);
-    font-size: 12px;
+    color: var(--color-on-surface);
+    font-size: var(--font-size-base);
     font-weight: 600;
 }
 
@@ -91,7 +91,7 @@ watch(() => props.logs.length, () => {
     flex: 1;
     overflow-y: auto;
     padding: var(--spacing-sm) var(--spacing-md);
-    font-size: 13px;
+    font-size: var(--font-size-sm);
     color: var(--color-on-surface);
 }
 
@@ -109,7 +109,7 @@ watch(() => props.logs.length, () => {
 .console-time {
     color: var(--color-on-surface-variant);
     flex-shrink: 0;
-    font-size: 12px;
+    font-size: var(--font-size-xs);
 }
 
 .console-text {
@@ -119,6 +119,6 @@ watch(() => props.logs.length, () => {
 .console-empty {
     font-family: var(--font-sans);
     color: var(--color-on-surface-variant);
-    font-size: 13px;
+    font-size: var(--font-size-sm);
 }
 </style>

@@ -51,7 +51,7 @@ defineProps({
     border: none;
     border-radius: 6px;
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--font-size-sm);
     font-weight: 500;
     background-color: transparent;
     color: var(--color-on-surface);
